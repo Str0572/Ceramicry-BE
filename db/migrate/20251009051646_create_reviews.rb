@@ -7,8 +7,11 @@ class CreateReviews < ActiveRecord::Migration[8.0]
       t.text :comment
       t.integer :rating
       t.boolean :verified, default: false
+      t.boolean :hidden, default: false, null: false
 
       t.timestamps
     end
+
+    add_index :reviews, [:account_id, :product_id], unique: true
   end
 end

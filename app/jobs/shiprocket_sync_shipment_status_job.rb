@@ -1,44 +1,48 @@
 class ShiprocketSyncShipmentStatusJob < ApplicationJob
   queue_as :default
 
+  retry_on ShiprocketService::TransientError, wait: 20.seconds, attempts: 3
+
   def perform(shipment_id)
     shipment = ShiprocketShipment.find_by(id: shipment_id)
     return unless shipment
     return if shipment.awb_code.blank? && shipment.sr_shipment_id.blank?
 
+    order = shipment.order
     service = ShiprocketService.new
 
     tracking_data =
       if shipment.awb_code.present?
-        service.track_by_awb(shipment.awb_code)
+        service.track_by_awb(shipment.awb_code, order: order, shiprocket_shipment: shipment)
       else
-        service.track_by_shipment_id(shipment.sr_shipment_id)
+        service.track_by_shipment_id(shipment.sr_shipment_id, order: order, shiprocket_shipment: shipment)
       end
 
-      Rails.logger.info("Shiprocket tracking data for shipment #{shipment.id}: #{tracking_data.inspect}")
-      status_text = tracking_data.dig('tracking_data', 'shipment_status') ||
-                  tracking_data['current_status']
+    td = tracking_data.is_a?(Hash) ? (tracking_data["tracking_data"] || {}) : {}
+    latest_track = Array(td["shipment_track"]).last || {}
+    activities = td["shipment_track_activities"] || []
+    latest_activity = activities.first || {}
 
-    shipment.last_shiprocket_status = status_text
-    shipment.last_synced_at         = Time.current
+    status_text = (td["shipment_status"] || latest_track["current_status"] || tracking_data["current_status"]).to_s.strip
+    event_id = latest_track["status_code"] || td["shipment_status_id"]
+    track_url = td["track_url"].to_s.strip.presence
+    etd = td["etd"] || latest_track["etd"]
+    event_time = latest_activity["date"] || latest_track["updated_time_stamp"] || Time.current
 
-    new_status = ShiprocketStatusMapper.from_tracking(tracking_data, status_text)
-
-    if new_status
-      shipment.status = new_status
-      order = shipment.order
-      begin
-        order.update_status!(new_status, notes: "Updated by Shiprocket tracking API: #{status_text}")
-      rescue => e
-        Rails.logger.error("Failed to update order #{order.id} via tracking job: #{e.message}")
-      end
-    end
-
-    shipment.save!
+    ShiprocketFulfillmentService.apply_tracking_update!(
+      shiprocket_shipment: shipment,
+      status_text: status_text,
+      event_id: event_id,
+      track_url: track_url,
+      event_time: event_time,
+      location: latest_activity["location"],
+      activities: activities,
+      etd: etd,
+      source: "polling",
+      raw_payload: tracking_data
+    )
   rescue ShiprocketService::Error => e
+    shipment&.update(last_error: e.message)
     Rails.logger.error("Shiprocket tracking error for shipment #{shipment_id}: #{e.message}")
-  rescue => e
-    Rails.logger.error("ShiprocketSyncShipmentStatusJob failed for shipment #{shipment_id}: #{e.message}")
-    raise
   end
 end

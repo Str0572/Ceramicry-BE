@@ -1,0 +1,22 @@
+production:
+  sync_open_shiprocket_shipments:
+    class: ShiprocketSyncOpenShipmentsJob
+    schedule: every 30 minutes
+  cleanup_expired_refresh_tokens:
+    class: CleanupRefreshTokensJob
+    schedule: every day at 3am
+  daily_database_backup:
+    class: DatabaseBackupJob
+    schedule: every day at 2am
+  release_expired_reservations:
+    class: ReleaseExpiredReservationsJob
+    schedule: every 5 minutes
+  abandoned_cart_detection:
+    class: AbandonedCartDetectionJob
+    schedule: every hour
+  payment_reconciliation:
+    class: PaymentReconciliationJob
+    schedule: every 30 minutes
+  scheduled_campaigns:
+    class: ScheduledCampaignJob
+    schedule: every 15 minutes

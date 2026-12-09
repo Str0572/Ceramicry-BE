@@ -3,6 +3,8 @@ class OfferSerializer < ActiveModel::Serializer
 
   def remaining_uses
     return nil if object.usage_limit.zero?
-    object.usage_limit - object.offer_usages.count
+
+    used = object.offer_usages.loaded? ? object.offer_usages.size : object.offer_usages.count
+    [object.usage_limit - used, 0].max
   end
 end

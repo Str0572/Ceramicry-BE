@@ -7,12 +7,14 @@ class CreateOrderStatuses < ActiveRecord::Migration[8.0]
       t.integer :step_index
       t.string :user_message
       t.datetime :estimated_delivery
-      t.references :created_by, null: false, foreign_key: { to_table: :accounts }
+      t.string :created_by_type, default: "Account"
+      t.bigint :created_by_id
 
       t.timestamps
     end
 
     add_index :order_statuses, [:order_id, :created_at]
     add_index :order_statuses, :status
+    add_index :order_statuses, [:created_by_type, :created_by_id], name: "index_order_statuses_on_created_by"
   end
 end

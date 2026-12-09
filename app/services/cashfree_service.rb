@@ -1,6 +1,6 @@
-require 'httparty'
-require 'openssl'
-require 'base64'
+require "httparty"
+require "openssl"
+require "base64"
 
 class CashfreeService
   include HTTParty
@@ -8,80 +8,102 @@ class CashfreeService
   class Error < StandardError; end
 
   def initialize
-    @app_id = ENV['CASHFREE_APP_ID']
-    @secret_key = ENV['CASHFREE_SECRET_KEY']
-    env = (ENV['CASHFREE_ENV'] || 'sandbox').to_s.downcase
-    # @base = ENV['CASHFREE_BASE'].presence
-    @base = ENV['CASHFREE_BASE'].presence || (env == 'production' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg')
+    @app_id = ENV["CASHFREE_APP_ID"]
+    @secret_key = ENV["CASHFREE_SECRET_KEY"]
+    env = (ENV["CASHFREE_ENV"] || "sandbox").to_s.downcase
+    @base = ENV["CASHFREE_BASE"].presence || (env == "production" ? "https://api.cashfree.com/pg" : "https://sandbox.cashfree.com/pg")
 
     self.class.base_uri @base
-    raise Error, "Cashfree credentials missing for env=#{env}" if @app_id.blank? || @secret_key.blank?
+    raise Error, "Cashfree credentials missing" if @app_id.blank? || @secret_key.blank?
+  end
+
+  def get_or_create_order(order:, return_url:)
+    existing = verify_payment(order.order_number)
+    if existing.is_a?(Hash) && existing["order_status"].to_s.upcase == "ACTIVE" && existing["payment_session_id"].present?
+      return existing
+    end
+
+    create_order(order: order, return_url: return_url)
   end
 
   def create_order(order:, return_url:)
     total_amount = order.total_amount.to_f.round(2)
+    customer_phone = order.account&.mobile.to_s.gsub(/\D/, "").last(10)
+    customer_phone = "9999999999" if customer_phone.length != 10
 
     payload = {
       order_id: order.order_number,
       order_amount: total_amount,
-      order_currency: 'INR',
+      order_currency: "INR",
       customer_details: {
         customer_id: order.account_id.to_s,
-        customer_name: order.account&.full_name || 'Customer',
+        customer_name: order.account&.full_name || "Customer",
         customer_email: order.account&.email,
-        customer_phone: order.account&.mobile || ''
+        customer_phone: customer_phone
       },
       order_meta: {
         return_url: return_url
       }
     }
 
-    headers = default_headers
-
-    response = self.class.post("/orders", body: payload.to_json, headers: headers, timeout: 20)
+    response = self.class.post("/orders", body: payload.to_json, headers: default_headers, timeout: 20)
     data = response.parsed_response
     unless response.success?
-      raise Error, "#{data['message']} (code: #{data['code']})" if data['code']
+      raise Error, (data.is_a?(Hash) ? (data["message"] || "Cashfree order creation failed") : "Cashfree order creation failed")
     end
 
-    unless data['payment_session_id'].present?
+    unless data["payment_session_id"].present?
       raise Error, "Cashfree did not return payment_session_id"
     end
 
-  data
-  end
-
-  def verify_payment(order_number)
-    headers = default_headers
-
-    response = self.class.get("/orders/#{order_number}", headers: headers, timeout: 20)
-    data = response.parsed_response
     data
   end
 
-  def verify_signature(signature:, payload:)
+  def verify_payment(order_number)
+    response = self.class.get("/orders/#{order_number}", headers: default_headers, timeout: 20)
+    response.parsed_response
+  end
+
+  def create_refund(order_number:, refund_id:, amount:, note: "Order refund")
+    payload = {
+      refund_amount: amount.to_f.round(2),
+      refund_id: refund_id.to_s,
+      refund_note: note.to_s.truncate(100)
+    }
+
+    response = self.class.post(
+      "/orders/#{order_number}/refunds",
+      body: payload.to_json,
+      headers: default_headers,
+      timeout: 20
+    )
+    data = response.parsed_response
+    unless response.success?
+      raise Error, (data.is_a?(Hash) ? (data["message"] || "Cashfree refund request failed") : "Cashfree refund request failed")
+    end
+
+    data
+  end
+
+  def verify_signature(signature:, payload:, timestamp: nil)
     return false if signature.blank? || payload.blank?
-    digest = OpenSSL::HMAC.digest("sha256", @secret_key, payload)
+
+    signed_data = timestamp.present? ? "#{timestamp}#{payload}" : payload
+    digest = OpenSSL::HMAC.digest("sha256", @secret_key, signed_data)
     base64_signature = Base64.strict_encode64(digest)
-    secure_compare(base64_signature, signature)
+    ActiveSupport::SecurityUtils.secure_compare(base64_signature, signature)
+  rescue ArgumentError
+    false
   end
 
   private
 
   def default_headers
     {
-      "Content-Type"      => "application/json",
-      "x-client-id"       => @app_id,
-      "x-client-secret"   => @secret_key,
-      "x-api-version"     => "2022-09-01"
+      "Content-Type" => "application/json",
+      "x-client-id" => @app_id,
+      "x-client-secret" => @secret_key,
+      "x-api-version" => "2022-09-01"
     }
-  end
-
-  def secure_compare(a, b)
-    return false if a.blank? || b.blank? || a.bytesize != b.bytesize
-    l = a.unpack "C#{a.bytesize}"
-    res = 0
-    b.each_byte { |byte| res |= byte ^ l.shift }
-    res == 0
   end
 end

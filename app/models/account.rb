@@ -2,6 +2,8 @@ class Account < ApplicationRecord
   has_secure_password
   acts_as_paranoid
 
+  encrypts :otp_pin
+
   has_many :addresses, dependent: :destroy
   has_one :cart, dependent: :destroy
   has_many :cart_items, through: :cart
@@ -10,13 +12,24 @@ class Account < ApplicationRecord
   has_many :reviews, dependent: :destroy
   has_many :offer_usages, dependent: :destroy
   has_many :offers, through: :offer_usages
+  has_many :refresh_tokens, as: :tokenable, dependent: :destroy
+  has_many :recently_viewed_products, dependent: :destroy
+  has_many :support_tickets, dependent: :destroy
+  has_many :notifications, dependent: :destroy
+  has_one :notification_preference, dependent: :destroy
+  has_many :return_requests
+  has_many :payment_transactions
+  has_many :abandoned_cart_events, dependent: :destroy
 
-  validates :full_name, presence: true
-  validates :full_name, format: { with: /\A[a-zA-Z ]+\z/, message: "only allows letters" }
-  validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
+  before_validation :normalize_fields
 
-  validates :password, presence: true, length: { minimum: 8 }, if: :password_required?
-  validates :password, format: { 
+  validates :full_name, presence: true, length: { minimum: 2, maximum: 80 }
+  validates :full_name, format: { with: /\A[a-zA-Z ]+\z/, message: "only allows letters and spaces" }
+  validates :email, presence: true, uniqueness: { case_sensitive: false, conditions: -> { where(deleted_at: nil) } }, format: { with: URI::MailTo::EMAIL_REGEXP }
+  validates :mobile, format: { with: /\A[+]?[0-9]{10,15}\z/, message: "must be a valid 10 to 15 digit phone number" }, allow_blank: true
+
+  validates :password, presence: true, length: { minimum: 8, maximum: 72 }, if: :password_required?
+  validates :password, format: {
     with: /\A(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+\z/,
     message: "must include uppercase, lowercase, digit, and special character"
   }, allow_blank: true, if: :password_required?
@@ -24,18 +37,88 @@ class Account < ApplicationRecord
   validate :passwords_match, if: :password_required?
 
   after_create :create_default_cart
+  after_create :create_default_notification_preference
   after_update :create_default_cart
-  after_create :send_account_created_email
-  after_update :send_password_updated_email, if: :saved_change_to_password_digest?
+  after_create_commit :send_account_created_email
+  after_update_commit :send_password_updated_email, if: :saved_change_to_password_digest?
 
   def password_required?
     new_record? || password.present? || password_confirmation.present?
   end
 
+  def active_session_allowed?
+    status? && deleted_at.nil? && anonymized_at.nil?
+  end
+
+  def revoke_all_tokens!
+    transaction do
+      increment!(:token_version)
+      refresh_tokens.active.update_all(revoked_at: Time.current)
+    end
+  end
+
+  def export_personal_data
+    {
+      account: {
+        id: id,
+        full_name: full_name,
+        email: email,
+        mobile: mobile,
+        created_at: created_at
+      },
+      addresses: addresses.map { |a| a.slice(:id, :name, :phone, :address_line1, :address_line2, :city, :state, :pincode, :country, :address_type) },
+      orders: orders.includes(:order_items).map do |o|
+        {
+          order_number: o.order_number,
+          invoice_number: o.invoice_number,
+          status: o.status,
+          total_amount: o.total_amount.to_f,
+          created_at: o.created_at,
+          items: o.order_items.map { |i| { product_name: i.product_name, quantity: i.quantity, total_price: i.total_price.to_f } }
+        }
+      end,
+      support_tickets: support_tickets.map { |t| t.slice(:ticket_number, :category, :subject, :status, :created_at) },
+      notification_preferences: notification_preference&.slice(:in_app_enabled, :email_enabled, :push_enabled, :promotional_opt_in)
+    }
+  end
+
+  def anonymize_and_deactivate!
+    transaction do
+      revoke_all_tokens!
+      cart&.cart_items&.delete_all
+      recently_viewed_products.delete_all
+      abandoned_cart_events.update_all(status: "opted_out")
+
+      if orders.exists?
+        anon_email = "deleted_#{id}_#{SecureRandom.hex(4)}@anonymized.ceramicry.local"
+        update_columns(
+          full_name: "Deleted User",
+          email: anon_email,
+          mobile: nil,
+          status: false,
+          otp_pin: nil,
+          reset_password_token: nil,
+          deletion_requested_at: Time.current,
+          anonymized_at: Time.current,
+          deleted_at: Time.current
+        )
+      else
+        destroy!
+      end
+    end
+  end
+
   private
+
+  def normalize_fields
+    self.email = email.to_s.strip.downcase if email.present?
+    self.full_name = full_name.to_s.strip.squeeze(" ") if full_name.present?
+    self.mobile = mobile.to_s.strip if mobile.present?
+  end
 
   def passwords_match
     return if password == password_confirmation
+
     errors.add(:password_confirmation, "doesn't match password")
   end
 
@@ -43,11 +126,15 @@ class Account < ApplicationRecord
     create_cart unless cart.present?
   end
 
+  def create_default_notification_preference
+    create_notification_preference unless notification_preference.present?
+  end
+
   def send_account_created_email
-    NotificationMailer.account_created(self).deliver_now
+    NotificationMailer.account_created(self).deliver_later
   end
 
   def send_password_updated_email
-    NotificationMailer.password_updated(self).deliver_now
+    NotificationMailer.password_updated(self).deliver_later
   end
 end

@@ -5,5 +5,7 @@ class CreateSubscribes < ActiveRecord::Migration[8.0]
 
       t.timestamps
     end
+
+    add_index :subscribes, :email, unique: true
   end
 end

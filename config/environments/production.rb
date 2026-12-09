@@ -2,8 +2,9 @@ require "active_support/core_ext/integer/time"
 
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
-  Rails.application.routes.default_url_options[:host] = "https://ceramicry.onrender.com"
-  config.active_storage.default_url_options = { host: "https://ceramicry.onrender.com" }
+  backend_host = ENV.fetch("BACKEND_BASE_URL", "https://ceramicry.onrender.com")
+  Rails.application.routes.default_url_options[:host] = backend_host
+  config.active_storage.default_url_options = { host: backend_host }
 
   # Code is not reloaded between requests.
   config.enable_reloading = false
@@ -45,28 +46,24 @@ Rails.application.configure do
   # Don't log any deprecations.
   config.active_support.report_deprecations = false
 
-  # Replace the default in-process memory cache store with a durable alternative.
-  # config.cache_store = :solid_cache_store
-
-  # Replace the default in-process and non-durable queuing backend for Active Job.
-  # config.active_job.queue_adapter = :solid_queue
-  # config.solid_queue.connects_to = { database: { writing: :queue } }
+  config.cache_store = :solid_cache_store
+  config.active_job.queue_adapter = :solid_queue
 
   # Ignore bad email addresses and do not raise email delivery errors.
   # Set this to true and configure the email server for immediate delivery to raise delivery errors.
   config.action_mailer.raise_delivery_errors = false
 
   # SMTP settings for user notifications
-  config.action_mailer.default_url_options = { host: ENV['MAILER_HOST'] || 'ceramicry.onrender.com' }
+  config.action_mailer.default_url_options = { host: ENV.fetch("MAILER_HOST", "ceramicry.onrender.com") }
   config.action_mailer.delivery_method = :smtp
   config.action_mailer.smtp_settings = {
-    :address              => "smtp.gmail.com",
-    :port                 => 587,
-    :user_name            => "chaturvedisingham007@gmail.com",
-    :password             => "cdtlyoqntzpwifrt",
-    :authentication       => "plain",
-    :enable_starttls_auto => true,
-    :domain               => "ceramicry.onrender.com",
+    address: ENV.fetch("SMTP_ADDRESS", "smtp.gmail.com"),
+    port: ENV.fetch("SMTP_PORT", 587).to_i,
+    user_name: ENV.fetch("SMTP_USERNAME", nil),
+    password: ENV.fetch("SMTP_PASSWORD", nil),
+    authentication: "plain",
+    enable_starttls_auto: true,
+    domain: ENV.fetch("SMTP_DOMAIN", "ceramicry.onrender.com")
   }
 
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to

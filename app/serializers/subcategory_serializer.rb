@@ -9,7 +9,11 @@ class SubcategorySerializer < ActiveModel::Serializer
   end
 
   def product_count
-    object.products.count
+    if object.products.loaded?
+      object.products.count { |p| p.deleted_at.nil? }
+    else
+      object.products.active.count
+    end
   end
 
   belongs_to :category

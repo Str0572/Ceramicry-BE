@@ -1,16 +1,31 @@
-require 'jwt'
+require "jwt"
 
 module JwtToken
   extend ActiveSupport::Concern
 
-  SECRET_KEY = Rails.application.credentials.secret_key_base || Rails.application.secrets.secret_key_base
+  ACCESS_TOKEN_TTL = 90.days
+  ALGORITHM = "HS256".freeze
 
-  def self.encode(payload, exp = 24.hours.from_now)
-    payload[:exp] = exp.to_i
-    JWT.encode(payload, SECRET_KEY)
+  def self.secret_key
+    key = ENV["JWT_SECRET_KEY"].presence || Rails.application.credentials.secret_key_base
+    raise "JWT secret key is not configured" if key.blank?
+
+    key
   end
+
+  def self.encode(payload, exp = ACCESS_TOKEN_TTL.from_now)
+    claims = payload.merge(
+      exp: exp.to_i,
+      iat: Time.current.to_i,
+      jti: SecureRandom.uuid
+    )
+    JWT.encode(claims, secret_key, ALGORITHM)
+  end
+
   def self.decode(token)
-    decoded = JWT.decode(token, SECRET_KEY)[0]
-    HashWithIndifferentAccess.new decoded
+    raise JWT::DecodeError, "Token missing" if token.blank?
+
+    decoded = JWT.decode(token, secret_key, true, { algorithm: ALGORITHM })[0]
+    HashWithIndifferentAccess.new(decoded)
   end
 end

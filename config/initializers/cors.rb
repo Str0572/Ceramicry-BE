@@ -7,12 +7,16 @@
 
 Rails.application.config.middleware.insert_before 0, Rack::Cors do
   allow do
-    # origins 'http://localhost:3001'
-    origins 'https://ceramicry.netlify.app'
+    allowed_origins = ENV.fetch("FRONTEND_URL", "http://localhost:3001")
+                         .split(",")
+                         .map(&:strip)
+                         .reject(&:empty?)
+
+    origins(*allowed_origins)
 
     resource "*",
       headers: :any,
-      expose: ['Authorization'],
+      expose: ["Authorization", "Token", "X-Request-Id"],
       methods: [:get, :post, :put, :patch, :delete, :options, :head]
   end
 end

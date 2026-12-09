@@ -1,11 +1,11 @@
 class NotificationMailer < ApplicationMailer
-  default from: ENV['MAIL_FROM'] || 'no-reply@ceramicry.com'
+  default from: ENV.fetch("MAILER_FROM", "no-reply@ceramicry.in")
 
   def email_otp_send
     @account = params[:account]
-    @otp = @account.otp_pin
+    @otp = params[:otp] || @account.otp_pin
 
-    mail(to: @account.email, subject: 'Your password reset OTP')
+    mail(to: @account.email, subject: "Your Ceramicry password reset OTP")
   end
 
   def order_created(user, order)
@@ -23,17 +23,24 @@ class NotificationMailer < ApplicationMailer
 
   def account_created(user)
     @user = user
-    mail(to: @user.email, subject: 'Welcome to Ceramicry! Your account is created')
+    mail(to: @user.email, subject: "Welcome to Ceramicry! Your account is created")
   end
 
   def password_updated(user)
     @user = user
-    mail(to: @user.email, subject: 'Your password has been updated')
+    mail(to: @user.email, subject: "Your Ceramicry password has been updated")
   end
 
   def new_offer_created(user, offer)
     @user = user
     @offer = offer
     mail(to: @user.email, subject: "New Offer: #{@offer.code}")
+  end
+
+  def generic_notification(email, title, message, action_url = nil)
+    @title = title
+    @message = message
+    @action_url = action_url
+    mail(to: email, subject: title)
   end
 end

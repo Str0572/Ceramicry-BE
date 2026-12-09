@@ -2,7 +2,9 @@ class ShiprocketSyncOpenShipmentsJob < ApplicationJob
   queue_as :default
 
   def perform
-    ShiprocketShipment.where(status: ['created', 'shipped', 'out_for_delivery', 'in_transit', nil]).find_each do |shipment|
+    return unless BusinessSetting.current.shiprocket_enabled?
+
+    ShiprocketShipment.open_for_sync.find_each do |shipment|
       ShiprocketSyncShipmentStatusJob.perform_later(shipment.id)
     end
   end

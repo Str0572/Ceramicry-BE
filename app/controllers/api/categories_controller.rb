@@ -3,22 +3,29 @@ module Api
     skip_before_action :authenticate_request
 
     def index
-      categories = Category.all
-      if categories.exists?
-        render json: { data: ActiveModelSerializers::SerializableResource.new(categories, each_serializer: CategorySerializer), message: "Categories fetched successfully" }, status: :ok
-      else
-        render json: { errors: "No categories found" }, status: :not_found
+      data = Rails.cache.fetch("catalog/categories", expires_in: 10.minutes) do
+        categories = Category.includes(:subcategories, cat_icon_attachment: :blob).order(:name)
+        ActiveModelSerializers::SerializableResource.new(categories, each_serializer: CategorySerializer).as_json
       end
+
+      render json: {
+        success: true,
+        data: data,
+        message: "Categories fetched successfully"
+      }, status: :ok
     end
 
     def show
-      category = Category.find_by(id: params[:id])
-      if category.exists?
-        render json: { data: CategorySerializer.new(category), message: "Category details fetched successfully" }, status: :ok
+      category = Category.includes(:subcategories, cat_icon_attachment: :blob).find_by(slug: params[:slug] || params[:id])
+      if category
+        render json: {
+          success: true,
+          data: CategorySerializer.new(category),
+          message: "Category details fetched successfully"
+        }, status: :ok
       else
-        render json: { errors: "Category not found" }, status: :not_found
+        render json: { success: false, errors: ["Category not found"] }, status: :not_found
       end
     end
-
   end
 end

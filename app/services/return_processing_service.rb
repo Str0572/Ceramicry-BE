@@ -1,0 +1,164 @@
+class ReturnProcessingService
+  class ReturnError < StandardError; end
+
+  def self.create_request!(order:, account:, reason:, items_params: [], comments: nil, images: [])
+    raise ReturnError, "Order is not eligible for return (7-day return window or invalid status)" unless order.can_be_returned?
+
+    ActiveRecord::Base.transaction do
+      order.lock!
+      request = ReturnRequest.create!(
+        order: order,
+        account: account,
+        reason: reason,
+        comments: comments,
+        status: "requested",
+        inspection_status: "pending"
+      )
+      request.images.attach(images) if images.present?
+
+      selected = Array(items_params)
+      if selected.empty?
+        order.order_items.each do |oi|
+          next if oi.returnable_quantity <= 0
+          request.return_items.create!(
+            order_item: oi,
+            quantity: oi.returnable_quantity,
+            condition: "unopened",
+            refund_amount: oi.total_price + oi.tax_amount
+          )
+        end
+      else
+        selected.each do |entry|
+          oi = order.order_items.find(entry[:order_item_id])
+          qty = entry[:quantity].to_i
+          raise ReturnError, "Invalid return quantity for #{oi.product_name}" if qty <= 0 || qty > oi.returnable_quantity
+
+          per_unit_gross = oi.active_quantity.positive? ? ((oi.total_price + oi.tax_amount) / oi.active_quantity).round(2) : oi.unit_price
+          request.return_items.create!(
+            order_item: oi,
+            quantity: qty,
+            condition: entry[:condition].presence || "unopened",
+            refund_amount: (per_unit_gross * qty).round(2)
+          )
+        end
+      end
+
+      raise ReturnError, "No returnable items selected" if request.return_items.empty?
+
+      total_refund = request.return_items.sum(:refund_amount).round(2)
+      request.update!(refund_amount: total_refund)
+      order.update_status!("return_requested", notes: "Return #{request.return_number} requested: #{reason}", created_by: account)
+      request
+    end
+  end
+
+  def self.approve!(return_request:, admin:)
+    ActiveRecord::Base.transaction do
+      return_request.update!(status: "approved", reviewed_by: admin, approved_at: Time.current)
+      return_request.order.update_status!("return_approved", notes: "Return #{return_request.return_number} approved", created_by: admin)
+    end
+    NotificationService.notify(
+      account: return_request.account,
+      event_type: "return_approved",
+      title: "Return #{return_request.return_number} Approved",
+      message: "Your return request for Order ##{return_request.order.order_number} has been approved.",
+      notifiable: return_request.order,
+      action_url: "/orders/#{return_request.order.order_number}"
+    )
+    return_request
+  end
+
+  def self.reject!(return_request:, admin:, reason:)
+    ActiveRecord::Base.transaction do
+      return_request.update!(status: "rejected", reviewed_by: admin, inspection_notes: reason)
+      return_request.order.update_status!("return_rejected", notes: "Return #{return_request.return_number} rejected: #{reason}", created_by: admin)
+    end
+    NotificationService.notify(
+      account: return_request.account,
+      event_type: "return_rejected",
+      title: "Return #{return_request.return_number} Rejected",
+      message: "Your return request was not approved: #{reason}",
+      notifiable: return_request.order,
+      action_url: "/orders/#{return_request.order.order_number}"
+    )
+    return_request
+  end
+
+  def self.mark_received!(return_request:, admin:)
+    ActiveRecord::Base.transaction do
+      return_request.update!(status: "received", received_at: Time.current)
+      return_request.order.update_status!("returned", notes: "Returned package #{return_request.return_number} received at warehouse", created_by: admin)
+    end
+    NotificationService.notify(
+      account: return_request.account,
+      event_type: "return_received",
+      title: "Returned Item Received (#{return_request.return_number})",
+      message: "We have received your returned package and will inspect it shortly.",
+      notifiable: return_request.order,
+      action_url: "/orders/#{return_request.order.order_number}"
+    )
+    return_request
+  end
+
+  # Never auto-restock without explicit inspection disposition!
+  def self.inspect_and_process!(return_request:, admin:, item_dispositions:, inspection_notes: nil, issue_refund: true)
+    ActiveRecord::Base.transaction do
+      dispositions = []
+      item_dispositions.each do |entry|
+        ri = return_request.return_items.find(entry[:return_item_id])
+        disp = entry[:disposition].to_s
+        raise ReturnError, "Invalid disposition #{disp}" unless ReturnItem::DISPOSITIONS.include?(disp) && disp != "pending"
+
+        ri.update!(disposition: disp)
+        oi = ri.order_item
+        oi.update!(returned_quantity: oi.returned_quantity + ri.quantity)
+        dispositions << disp
+
+        if disp == "restock" && oi.variant
+          InventoryService.adjust_stock!(
+            variant: oi.variant,
+            delta: ri.quantity,
+            movement_type: "return_restock",
+            reason: "Restocked after inspection (#{return_request.return_number})",
+            actor: admin,
+            order: return_request.order
+          )
+        elsif disp == "damaged" && oi.variant
+          # Log damaged inspection without adding to sellable stock
+          StockMovement.create!(
+            variant: oi.variant,
+            product: oi.product,
+            order: return_request.order,
+            actor: admin,
+            movement_type: "damaged",
+            quantity_change: 0,
+            previous_stock: oi.variant.stock_quantity,
+            new_stock: oi.variant.stock_quantity,
+            reason: "Returned item inspected as damaged (#{return_request.return_number})"
+          )
+        end
+      end
+
+      overall = dispositions.uniq.size == 1 ? dispositions.first : "mixed"
+      return_request.update!(
+        status: "inspected",
+        inspection_status: overall,
+        inspection_notes: inspection_notes,
+        inspected_at: Time.current,
+        reviewed_by: admin
+      )
+
+      if issue_refund && return_request.refund_amount.to_d > 0 && return_request.order.can_be_refunded?
+        RefundService.issue_refund!(
+          order: return_request.order,
+          amount: return_request.refund_amount,
+          reason: "Return #{return_request.return_number} (#{return_request.reason})",
+          admin: admin,
+          return_request: return_request
+        )
+        return_request.update!(status: "refunded", refunded_at: Time.current)
+      end
+    end
+    return_request
+  end
+end

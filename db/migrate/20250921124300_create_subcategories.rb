@@ -8,6 +8,8 @@ class CreateSubcategories < ActiveRecord::Migration[8.0]
 
       t.timestamps
     end
+
     add_index :subcategories, :slug, unique: true
+    add_index :subcategories, :name, using: :gin, opclass: :gin_trgm_ops, name: "index_subcategories_on_name_trgm"
   end
 end

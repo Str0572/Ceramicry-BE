@@ -1,15 +1,15 @@
 module Api
   class ReviewsController < ApplicationController
+    skip_before_action :authenticate_request, only: [:index]
     before_action :set_product
-    before_action :authenticate_request, only: [:create]
 
     def index
-      reviews = @product.reviews.order(created_at: :desc)
-      if reviews.exists?
-        render json: { data: ActiveModelSerializers::SerializableResource.new(reviews, each_serializer: ReviewSerializer)  }, status: :ok
-      else
-        render json: { errors: "No reviews found"}, status: :not_found
-      end
+      reviews = @product.reviews.where(hidden: false).includes(:account).order(created_at: :desc)
+      render json: {
+        success: true,
+        data: ActiveModelSerializers::SerializableResource.new(reviews, each_serializer: ReviewSerializer),
+        message: reviews.any? ? "Reviews fetched successfully" : "No reviews yet"
+      }, status: :ok
     end
 
     def create
@@ -18,16 +18,21 @@ module Api
       review.verified = user_verified?
 
       if review.save
-        render json: { data: ReviewSerializer.new(review), message: "Review created successfully" }, status: :created
+        Rails.cache.delete("catalog/featured_products")
+        render json: {
+          success: true,
+          data: ReviewSerializer.new(review),
+          message: "Review submitted successfully"
+        }, status: :created
       else
-        render json: { errors: review.errors.full_messages }, status: :unprocessable_entity
+        render json: { success: false, errors: review.errors.full_messages }, status: :unprocessable_entity
       end
     end
 
     private
 
     def set_product
-      @product = Product.find(params[:product_id])
+      @product = Product.active.find_by(slug: params[:product_id]) || Product.active.find(params[:product_id])
     end
 
     def review_params
@@ -35,7 +40,11 @@ module Api
     end
 
     def user_verified?
-      current_user.status?
+      current_user.orders
+                  .joins(:order_items)
+                  .where(order_items: { product_id: @product.id })
+                  .where.not(status: "cancelled")
+                  .exists?
     end
   end
 end

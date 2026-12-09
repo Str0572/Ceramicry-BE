@@ -1,5 +1,5 @@
 ActiveAdmin.register Category do
-  permit_params :name, :description, :slug
+  permit_params :name, :description, :slug, :cat_icon
 
   config.batch_actions = true
 
@@ -17,6 +17,7 @@ ActiveAdmin.register Category do
     f.inputs do
       f.input :name
       f.input :description
+      f.input :cat_icon, as: :file, input_html: { accept: "image/jpeg,image/png,image/webp" }
     end
     f.actions
   end

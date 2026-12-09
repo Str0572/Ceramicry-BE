@@ -9,6 +9,9 @@
 
 # Ignore all environment files.
 /.env*
+!.env.example
+/db/backups/*
+!/db/backups/.keep
 
 # Ignore all logfiles and tempfiles.
 /log/*

@@ -1,0 +1,68 @@
+class BusinessSetting < ApplicationRecord
+  validates :business_name, :legal_name, :state, :support_email, :invoice_prefix, :credit_note_prefix, presence: true
+  validates :free_shipping_threshold, :default_shipping_fee, numericality: { greater_than_or_equal_to: 0 }
+  validates :default_processing_days, numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 30 }
+  validates :dispatch_cutoff_hour, numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 23 }
+  validates :abandoned_cart_hours, numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 168 }
+  validates :shiprocket_default_weight, :shiprocket_default_length, :shiprocket_default_breadth, :shiprocket_default_height,
+            numericality: { greater_than: 0 }
+
+  def self.current
+    first_or_create!(
+      business_name: "Ceramicry",
+      legal_name: "Ceramicry Studio",
+      state: "Delhi",
+      pincode: "110053",
+      support_email: ENV.fetch("MAILER_FROM", "support@ceramicry.in"),
+      support_phone: "+91 99900-21009",
+      address: "H-105, Street No 13, Jai Prakash Nagar, Ghonda, Delhi-110053",
+      free_shipping_threshold: 10_000.0,
+      default_shipping_fee: 199.0
+    )
+  end
+
+  def allocate_invoice_number!
+    with_lock do
+      seq = next_invoice_sequence
+      fy = current_financial_year_code
+      code = "#{invoice_prefix}/#{fy}/#{seq.to_s.rjust(5, '0')}"
+      update!(next_invoice_sequence: seq + 1)
+      code
+    end
+  end
+
+  def allocate_credit_note_number!
+    with_lock do
+      seq = next_credit_note_sequence
+      fy = current_financial_year_code
+      code = "#{credit_note_prefix}/#{fy}/#{seq.to_s.rjust(5, '0')}"
+      update!(next_credit_note_sequence: seq + 1)
+      code
+    end
+  end
+
+  def effective_pickup_location
+    shiprocket_pickup_location.presence || ENV["SHIPROCKET_PICKUP_LOCATION"].presence || "warehouse"
+  end
+
+  def public_config
+    {
+      business_name: business_name,
+      support_email: support_email,
+      support_phone: support_phone,
+      free_shipping_threshold: free_shipping_threshold.to_f,
+      default_shipping_fee: default_shipping_fee.to_f,
+      ga4_measurement_id: ga4_measurement_id,
+      meta_pixel_id: meta_pixel_id,
+      google_ads_id: google_ads_id
+    }
+  end
+
+  private
+
+  def current_financial_year_code
+    now = Time.current.in_time_zone("Asia/Kolkata")
+    start_year = now.month >= 4 ? now.year : now.year - 1
+    "#{start_year.to_s[-2..]}#{(start_year + 1).to_s[-2..]}"
+  end
+end

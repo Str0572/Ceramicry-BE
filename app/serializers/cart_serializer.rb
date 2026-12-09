@@ -5,10 +5,10 @@ class CartSerializer < ActiveModel::Serializer
   has_many :cart_items
 
   def total_items
-    object.cart_items.sum(:qty)
+    object.cart_items.loaded? ? object.cart_items.sum(&:qty) : object.cart_items.sum(:qty)
   end
 
   def subtotal
-    object.cart_items.sum(:total_price)
+    object.cart_items.loaded? ? object.cart_items.sum(&:total_price) : object.cart_items.sum(:total_price)
   end
 end

@@ -1,14 +1,31 @@
-# This file should ensure the existence of records required to run the application in every environment (production,
-# development, test). The code here should be idempotent so that it can be executed at any point in every environment.
-# The data can then be loaded with the bin/rails db:seed command (or created alongside the database with db:setup).
-#
-# Example:
-#
-#   ["Action", "Comedy", "Drama", "Horror"].each do |genre_name|
-#     MovieGenre.find_or_create_by!(name: genre_name)
-#   end
-AdminUser.create!(email: 'admin@ceramicry.com', password: 'password', password_confirmation: 'password')
-Category.find_or_create_by!(name: 'Dinnerware', description: 'Plates, bowls, and other dinnerware items.')
-Category.find_or_create_by!(name: 'Drinkware', description: 'Cups, mugs, and other drinkware items.')
-Category.find_or_create_by!(name: 'Serveware', description: 'Serving dishes and platters.')
-Category.find_or_create_by!(name: 'Sets', description: 'Coordinated sets of dinnerware.')
+admin_email = ENV["ADMIN_EMAIL"].presence
+admin_password = ENV["ADMIN_PASSWORD"].presence
+
+if admin_email && admin_password
+  AdminUser.find_or_create_by!(email: admin_email.downcase) do |admin|
+    admin.password = admin_password
+    admin.password_confirmation = admin_password
+  end
+elsif Rails.env.development? && AdminUser.none?
+  generated_password = SecureRandom.base58(16)
+  AdminUser.create!(
+    email: "admin@ceramicry.local",
+    password: generated_password,
+    password_confirmation: generated_password
+  )
+end
+
+[
+  { name: "Dinnerware", description: "Plates, bowls, and other dinnerware items." },
+  { name: "Drinkware", description: "Cups, mugs, and other drinkware items." },
+  { name: "Serveware", description: "Serving dishes and platters." },
+  { name: "Sets", description: "Coordinated sets of dinnerware." }
+].each do |attrs|
+  Category.find_or_create_by!(name: attrs[:name]) do |category|
+    category.description = attrs[:description]
+  end
+end
+
+BusinessSetting.current
+LegalPage.seed_defaults!
+RecommendationSection.seed_defaults!

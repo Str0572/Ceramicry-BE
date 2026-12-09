@@ -1,85 +1,84 @@
 module Api
   class AddressesController < ApplicationController
-    before_action :set_account
-    before_action :authenticate_request
+    before_action :authorize_account_scope
     before_action :set_address, only: [:show, :update, :destroy]
 
     def index
-      addresses = @account.addresses
-      if addresses.exists?
-        render json: {
-          data: ActiveModelSerializers::SerializableResource.new(addresses, each_serializer: AddressSerializer),
-          message: "Address list fetched successfully"
-        }, status: :ok
-      else
-        render json: { errors: "No addresses found"}, status: :not_found
-      end
+      addresses = current_user.addresses.order(is_default: :desc, created_at: :desc)
+      render json: {
+        success: true,
+        data: ActiveModelSerializers::SerializableResource.new(addresses, each_serializer: AddressSerializer),
+        message: addresses.any? ? "Address list fetched successfully" : "No addresses found"
+      }, status: :ok
     end
 
     def show
       render json: {
+        success: true,
         data: AddressSerializer.new(@address),
         message: "Address details fetched successfully"
       }, status: :ok
     end
 
     def create
-      address = @account.addresses.build(address_params)
+      address = current_user.addresses.build(address_params)
 
-      if address.is_default
-        @account.addresses.update_all(is_default: false)
+      Address.transaction do
+        current_user.addresses.update_all(is_default: false) if address.is_default
+        unless address.save
+          return render json: { success: false, errors: address.errors.full_messages }, status: :unprocessable_entity
+        end
       end
-      if address.save
-        render json: {
-          data: AddressSerializer.new(address),
-          message: "Address added successfully"
-        }, status: :created
-      else
-        render json: {
-          errors: address.errors.full_messages,
-        }, status: :unprocessable_entity
-      end
+
+      render json: {
+        success: true,
+        data: AddressSerializer.new(address),
+        message: "Address added successfully"
+      }, status: :created
     end
 
     def update
-      if address_params[:is_default] == true || address_params[:is_default] == "true"
-        @account.addresses.update_all(is_default: false)
+      make_default = ActiveModel::Type::Boolean.new.cast(address_params[:is_default])
+
+      Address.transaction do
+        current_user.addresses.where.not(id: @address.id).update_all(is_default: false) if make_default
+        unless @address.update(address_params)
+          return render json: { success: false, errors: @address.errors.full_messages }, status: :unprocessable_entity
+        end
       end
-      if @address.update(address_params)
-        render json: {
-          data: AddressSerializer.new(@address),
-          message: "Address updated successfully"
-        }, status: :ok
-      else
-        render json: {
-          errors: @address.errors.full_messages,
-        }, status: :unprocessable_entity
-      end
+
+      render json: {
+        success: true,
+        data: AddressSerializer.new(@address),
+        message: "Address updated successfully"
+      }, status: :ok
     end
 
     def destroy
-      @address.destroy
+      @address.destroy!
       render json: {
-        message: "Address deleted successfully",
+        success: true,
+        message: "Address deleted successfully"
       }, status: :ok
     end
 
     private
 
-    def set_account
-      @account = Account.find(params[:account_id])
-    rescue ActiveRecord::RecordNotFound
-      render json: { errors: "Account not found", status: 404 }, status: :not_found
+    def authorize_account_scope
+      return if params[:account_id].blank? || params[:account_id].to_i == current_user.id
+
+      render json: { success: false, errors: ["You are not authorized to access these addresses"] }, status: :forbidden
     end
 
     def set_address
-      @address = @account.addresses.find(params[:id])
-    rescue ActiveRecord::RecordNotFound
-      render json: { errors: "Address not found", status: 404 }, status: :not_found
+      @address = current_user.addresses.find(params[:id])
     end
 
     def address_params
-      params.require(:address).permit(:name, :phone, :address_line1, :address_line2, :city, :state, :pincode, :country, :address_type, :is_default)
+      params.require(:address).permit(
+        :name, :phone, :address_line1, :address_line2,
+        :city, :state, :pincode, :country, :address_type, :is_default
+      )
     end
   end
 end
