@@ -44,16 +44,16 @@ class CreditNoteBuilder
     total = order.total_amount.to_d
     return [] unless total.positive?
 
-    ratio = [amount / total, 1.to_d].min
+    ratio = [ amount / total, 1.to_d ].min
     tax = (order.tax_amount.to_d * ratio).round(2)
-    [split(order, tax).merge(
+    [ split(order, tax).merge(
       description: "Proportional adjustment against invoice #{order.invoice_number}",
       hsn_code: order.order_items.first&.hsn_code,
       quantity: nil,
       tax_rate: order.order_items.maximum(:tax_rate).to_d,
       taxable_value: (order.taxable_amount.to_d * ratio).round(2),
       tax_amount: tax
-    )]
+    ) ]
   end
 
   def self.split(order, tax)

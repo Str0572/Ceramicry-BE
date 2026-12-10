@@ -1,7 +1,7 @@
 module Api
   class SubcategoriesController < ApplicationController
     skip_before_action :authenticate_request
-    before_action :set_category, except: [:all_subcategory]
+    before_action :set_category, except: [ :all_subcategory ]
 
     def index
       render_success(serialize(@category.subcategories.includes(:category, img_icon_attachment: :blob).order(:name)))
@@ -15,7 +15,7 @@ module Api
     end
 
     def show
-      render_success(serialize([@category.subcategories.includes(:category, img_icon_attachment: :blob).find_by!(slug: params[:slug])]).first)
+      render_success(serialize([ @category.subcategories.includes(:category, img_icon_attachment: :blob).find_by!(slug: params[:slug]) ]).first)
     end
 
     private

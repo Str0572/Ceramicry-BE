@@ -7,8 +7,8 @@ ActiveAdmin.register ShiprocketShipment do
   includes :order
 
   scope :all, default: true
-  scope("Pending AWB") { |s| s.where(awb_code: [nil, ""]) }
-  scope("Pickup Pending") { |s| s.where.not(awb_code: [nil, ""]).where(pickup_status: [nil, "failed"]) }
+  scope("Pending AWB") { |s| s.where(awb_code: [ nil, "" ]) }
+  scope("Pickup Pending") { |s| s.where.not(awb_code: [ nil, "" ]).where(pickup_status: [ nil, "failed" ]) }
   scope("In Transit") { |s| s.where(status: %w[picked_up shipped in_transit reached_destination_hub]) }
   scope("Out for Delivery") { |s| s.where(status: "out_for_delivery") }
   scope("Delivered") { |s| s.where(status: "delivered") }

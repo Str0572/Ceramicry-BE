@@ -16,7 +16,7 @@ class OfferUsage < ApplicationRecord
   def within_per_customer_limit
     return unless offer && account
 
-    limit = [offer.per_customer_limit.to_i, 1].max
+    limit = [ offer.per_customer_limit.to_i, 1 ].max
     used = OfferUsage.where(offer_id: offer_id, account_id: account_id).count
     errors.add(:base, "You have reached the usage limit for this coupon") if used >= limit
   end

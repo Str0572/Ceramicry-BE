@@ -55,7 +55,7 @@ ActiveAdmin.register Subcategory do
     end
   end
   action_item :import, only: :index do
-    link_to 'Import CSV/XLSX', import_admin_subcategories_path
+    link_to "Import CSV/XLSX", import_admin_subcategories_path
   end
 
   collection_action :import, method: :get do
@@ -71,7 +71,7 @@ ActiveAdmin.register Subcategory do
 
   collection_action :do_import, method: :post do
     if params[:file].blank?
-      redirect_to admin_subcategories_path, alert: 'Please attach a file.' and return
+      redirect_to admin_subcategories_path, alert: "Please attach a file." and return
     end
     result = Importers::SubcategoryImporter.new(params[:file]).call
     notice = "Imported: #{result.results[:created]} created, #{result.results[:updated]} updated"

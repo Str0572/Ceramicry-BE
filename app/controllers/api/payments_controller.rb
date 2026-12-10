@@ -1,6 +1,6 @@
 module Api
   class PaymentsController < ApplicationController
-    skip_before_action :authenticate_request, only: [:cashfree_webhook]
+    skip_before_action :authenticate_request, only: [ :cashfree_webhook ]
 
     WEBHOOK_MAX_AGE = 5.minutes
 

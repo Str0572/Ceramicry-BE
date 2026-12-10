@@ -7,7 +7,7 @@ ActiveAdmin.register_page "Dashboard" do
     orders = Order.includes(:account).where(created_at: from_date..to_date).order(created_at: :desc)
 
     csv_data = CSV.generate(headers: true) do |csv|
-      csv << ["Order Number", "Invoice Number", "Date", "Customer", "Status", "Payment Method", "Payment Status", "Subtotal", "Discount", "CGST", "SGST", "IGST", "Shipping", "Total"]
+      csv << [ "Order Number", "Invoice Number", "Date", "Customer", "Status", "Payment Method", "Payment Status", "Subtotal", "Discount", "CGST", "SGST", "IGST", "Shipping", "Total" ]
       orders.each do |o|
         csv << [
           o.order_number,
@@ -35,17 +35,25 @@ ActiveAdmin.register_page "Dashboard" do
     from_date = params[:from].present? ? (Date.parse(params[:from]).beginning_of_day rescue 30.days.ago.beginning_of_day) : 30.days.ago.beginning_of_day
     to_date = params[:to].present? ? (Date.parse(params[:to]).end_of_day rescue Time.current.end_of_day) : Time.current.end_of_day
 
-    div style: "background: #fff; padding: 14px 18px; border-radius: 8px; margin-bottom: 16px; border: 1px solid #e5e7eb; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;" do
-      form action: admin_dashboard_path, method: :get, style: "display: flex; gap: 10px; align-items: center; flex-wrap: wrap;" do
-        label "From:", style: "font-weight: 600;"
-        input type: "date", name: "from", value: from_date.to_date.iso8601
-        label "To:", style: "font-weight: 600;"
-        input type: "date", name: "to", value: to_date.to_date.iso8601
-        input type: "submit", value: "Apply Date Range", style: "cursor: pointer;"
-        a "Reset", href: admin_dashboard_path, style: "margin-left: 8px;"
+    div class: "cr-dash-toolbar" do
+      form action: admin_dashboard_path, method: :get, class: "cr-date-form" do
+        div class: "cr-field" do
+          label "From Date", for: "dash_from"
+          input id: "dash_from", type: "date", name: "from", value: from_date.to_date.iso8601
+        end
+        div class: "cr-field" do
+          label "To Date", for: "dash_to"
+          input id: "dash_to", type: "date", name: "to", value: to_date.to_date.iso8601
+        end
+        div class: "cr-toolbar-actions" do
+          input type: "submit", value: "Apply Date Range"
+          a "Reset", href: admin_dashboard_path, class: "button"
+        end
       end
       div do
-        link_to "Export Sales CSV", admin_dashboard_export_sales_csv_path(from: from_date.to_date.iso8601, to: to_date.to_date.iso8601), class: "button"
+        link_to "Export Sales CSV",
+                admin_dashboard_export_sales_csv_path(from: from_date.to_date.iso8601, to: to_date.to_date.iso8601),
+                class: "button"
       end
     end
 
@@ -59,12 +67,11 @@ ActiveAdmin.register_page "Dashboard" do
     shipping_revenue = non_cancelled.sum(:shipping_amount).to_d
     shipping_expenses = non_cancelled.sum("COALESCE(shipping_cost_actual, 0)").to_d
     gateway_fees = PaymentTransaction.where(created_at: from_date..to_date, status: %w[successful partially_refunded refunded]).sum(:gateway_fee).to_d
-    net_sales = [gross_sales - discounts_total - refunds_total, 0.to_d].max
+    net_sales = [ gross_sales - discounts_total - refunds_total, 0.to_d ].max
     total_revenue = revenue_orders.sum(:total_amount).to_d
     total_orders = scoped_orders.count
     avg_order_value = revenue_orders.any? ? (total_revenue / revenue_orders.count) : 0.to_d
 
-    # COGS calculation (explicitly track completeness!)
     items_in_range = OrderItem.joins(:order).where(orders: { id: revenue_orders.select(:id) })
     items_with_cost = items_in_range.where.not(unit_cost: nil)
     cogs_complete = items_in_range.count == items_with_cost.count && items_in_range.any?
@@ -82,108 +89,98 @@ ActiveAdmin.register_page "Dashboard" do
     new_customers = Account.where(deleted_at: nil, created_at: from_date..to_date).count
     repeat_customers = Order.where.not(status: "cancelled").group(:account_id).having("COUNT(*) > 1").count.size
 
-    columns do
-      column do
-        panel "Sales & Financial Overview (#{from_date.to_date} to #{to_date.to_date})" do
-          columns do
-            column do
-              h4 "Total Revenue (Orders)", style: "margin: 0;"
-              h2 "₹#{number_with_delimiter(total_revenue.round(0))}", style: "color: #2e7d32; margin: 6px 0;"
-              para "#{revenue_orders.count} active/completed orders | AOV: ₹#{number_with_delimiter(avg_order_value.round(0))}"
-            end
-            column do
-              h4 "Gross Sales / Net Sales", style: "margin: 0;"
-              h2 "₹#{number_with_delimiter(gross_sales.round(0))} / ₹#{number_with_delimiter(net_sales.round(0))}", style: "color: #1976d2; margin: 6px 0;"
-              para "Discounts: ₹#{number_with_delimiter(discounts_total.round(0))} | Refunds: ₹#{number_with_delimiter(refunds_total.round(0))}"
-            end
-            column do
-              h4 "Profit Estimate #{cogs_complete ? '' : '(Incomplete COGS)'}", style: "margin: 0;"
-              h2 "₹#{number_with_delimiter(net_profit_estimate.round(0))}", style: "color: #ed6c02; margin: 6px 0;"
-              para "COGS: ₹#{number_with_delimiter(estimated_cogs.round(0))} | GW Fees: ₹#{number_with_delimiter(gateway_fees.round(0))} | Ship Exp: ₹#{number_with_delimiter(shipping_expenses.round(0))}"
-            end
-            column do
-              h4 "Customers", style: "margin: 0;"
-              h2 total_customers.to_s, style: "color: #7b1fa2; margin: 6px 0;"
-              para "New (period): #{new_customers} | Repeat buyers: #{repeat_customers}"
-            end
-          end
-          unless cogs_complete
-            div style: "margin-top: 8px; padding: 8px 12px; background: #fffbeb; border-left: 4px solid #f59e0b; font-size: 12px;" do
-              text_node "Note: Some sold SKUs do not have a Cost Price configured on Variants. Profit figures are partial estimates until Variant Cost Prices are populated."
-            end
-          end
+    panel "Sales & Financial Overview (#{from_date.to_date} to #{to_date.to_date})" do
+      div class: "cr-kpi-grid" do
+        div class: "cr-kpi-card cr-accent-green" do
+          para "Total Revenue", class: "cr-kpi-label"
+          para "₹#{number_with_delimiter(total_revenue.round(0))}", class: "cr-kpi-value"
+          para "#{revenue_orders.count} active/completed orders | AOV: ₹#{number_with_delimiter(avg_order_value.round(0))}", class: "cr-kpi-meta"
+        end
+        div class: "cr-kpi-card cr-accent-blue" do
+          para "Gross / Net Sales", class: "cr-kpi-label"
+          para "₹#{number_with_delimiter(gross_sales.round(0))} / ₹#{number_with_delimiter(net_sales.round(0))}", class: "cr-kpi-value"
+          para "Discounts: ₹#{number_with_delimiter(discounts_total.round(0))} | Refunds: ₹#{number_with_delimiter(refunds_total.round(0))}", class: "cr-kpi-meta"
+        end
+        div class: "cr-kpi-card cr-accent-amber" do
+          para "Profit Estimate #{cogs_complete ? '' : '(Partial COGS)'}", class: "cr-kpi-label"
+          para "₹#{number_with_delimiter(net_profit_estimate.round(0))}", class: "cr-kpi-value"
+          para "COGS: ₹#{number_with_delimiter(estimated_cogs.round(0))} | GW: ₹#{number_with_delimiter(gateway_fees.round(0))} | Ship: ₹#{number_with_delimiter(shipping_expenses.round(0))}", class: "cr-kpi-meta"
+        end
+        div class: "cr-kpi-card cr-accent-espresso" do
+          para "Customers", class: "cr-kpi-label"
+          para total_customers.to_s, class: "cr-kpi-value"
+          para "New (period): #{new_customers} | Repeat buyers: #{repeat_customers}", class: "cr-kpi-meta"
+        end
+      end
+
+      unless cogs_complete
+        div class: "cr-alert-banner" do
+          text_node "Note: Some sold SKUs do not have a Cost Price configured on Variants. Profit figures remain partial estimates until Variant Cost Prices are populated."
         end
       end
     end
 
-    columns do
-      column do
-        panel "Operations & Exception Queues" do
-          columns do
-            column do
-              h4 "Total Orders"
-              h3 total_orders.to_s
-              para "Pending: #{status_counts['pending'].to_i + status_counts['pending_payment'].to_i} | Processing: #{status_counts['confirmed'].to_i + status_counts['processing'].to_i + status_counts['packed'].to_i}"
-            end
-            column do
-              h4 "Fulfillment"
-              h3 (status_counts["shipped"].to_i + status_counts["in_transit"].to_i + status_counts["out_for_delivery"].to_i).to_s
-              para "Delivered: #{status_counts['delivered'].to_i} | Cancelled: #{status_counts['cancelled'].to_i}"
-            end
-            column do
-              h4 "Returns & Refunds"
-              h3 "#{return_requests_open} open returns"
-              para "Pending/Initiated Refunds: #{refunds_pending_count}"
-            end
-            column do
-              h4 "Payments & COD"
-              h3 "₹#{number_with_delimiter(cod_pending_total.round(0))} COD pending"
-              para "Failed Payments (period): #{failed_payments_count}"
-            end
-          end
+    panel "Operations & Exception Queues" do
+      div class: "cr-kpi-grid" do
+        div class: "cr-kpi-card cr-accent-espresso" do
+          para "Total Orders", class: "cr-kpi-label"
+          para total_orders.to_s, class: "cr-kpi-value"
+          para "Pending: #{status_counts['pending'].to_i + status_counts['pending_payment'].to_i} | Processing: #{status_counts['confirmed'].to_i + status_counts['processing'].to_i + status_counts['packed'].to_i}", class: "cr-kpi-meta"
+        end
+        div class: "cr-kpi-card cr-accent-blue" do
+          para "Fulfillment", class: "cr-kpi-label"
+          para (status_counts["shipped"].to_i + status_counts["in_transit"].to_i + status_counts["out_for_delivery"].to_i).to_s, class: "cr-kpi-value"
+          para "Delivered: #{status_counts['delivered'].to_i} | Cancelled: #{status_counts['cancelled'].to_i}", class: "cr-kpi-meta"
+        end
+        div class: "cr-kpi-card cr-accent-amber" do
+          para "Returns & Refunds", class: "cr-kpi-label"
+          para "#{return_requests_open} open", class: "cr-kpi-value"
+          para "Pending/Initiated Refunds: #{refunds_pending_count}", class: "cr-kpi-meta"
+        end
+        div class: "cr-kpi-card cr-accent-red" do
+          para "Payments & COD", class: "cr-kpi-label"
+          para "₹#{number_with_delimiter(cod_pending_total.round(0))}", class: "cr-kpi-value"
+          para "COD pending | Failed payments (period): #{failed_payments_count}", class: "cr-kpi-meta"
         end
       end
     end
 
     sr_scope = ShiprocketShipment.where(created_at: from_date..to_date)
     sr_counts = sr_scope.group(:status).count
-    sr_pending_awb = sr_scope.where(awb_code: [nil, ""]).count
-    sr_pickup_pending = sr_scope.where.not(awb_code: [nil, ""]).where(pickup_status: [nil, "failed"]).count
+    sr_pending_awb = sr_scope.where(awb_code: [ nil, "" ]).count
+    sr_pickup_pending = sr_scope.where.not(awb_code: [ nil, "" ]).where(pickup_status: [ nil, "failed" ]).count
     sr_est_cost = sr_scope.sum("COALESCE(estimated_shipping_cost, 0)").to_d
     sr_actual_cost = sr_scope.sum("COALESCE(actual_shipping_cost, 0)").to_d
 
-    columns do
-      column do
-        panel "Shiprocket Fulfillment & Remittance Overview" do
-          columns do
-            column do
-              h4 "Total Shipments"
-              h3 sr_scope.count.to_s
-              para "Pending AWB: #{sr_pending_awb} | Pickup Pending: #{sr_pickup_pending}"
-            end
-            column do
-              h4 "In Transit & OFD"
-              h3 (sr_counts["picked_up"].to_i + sr_counts["shipped"].to_i + sr_counts["in_transit"].to_i + sr_counts["reached_destination_hub"].to_i + sr_counts["out_for_delivery"].to_i).to_s
-              para "In Transit: #{sr_counts['in_transit'].to_i + sr_counts['reached_destination_hub'].to_i} | OFD: #{sr_counts['out_for_delivery'].to_i}"
-            end
-            column do
-              h4 "Delivered & Exceptions"
-              h3 sr_counts["delivered"].to_i.to_s
-              para "Failed: #{sr_counts['delivery_failed'].to_i} | NDR: #{sr_counts['ndr_pending'].to_i} | Cancelled: #{sr_counts['cancelled'].to_i}"
-            end
-            column do
-              h4 "RTO & Shipping Cost"
-              h3 "RTO: #{sr_counts['rto_initiated'].to_i + sr_counts['rto_in_transit'].to_i} / Delivered: #{sr_counts['rto_delivered'].to_i}"
-              para "Est Cost: ₹#{number_with_delimiter(sr_est_cost.round(0))} | Actual: ₹#{number_with_delimiter(sr_actual_cost.round(0))}"
-            end
-          end
-          div style: "display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px;" do
-            span link_to("Manage Shiprocket Shipments", admin_shiprocket_shipments_path, class: "button")
-            span link_to("NDR Management", admin_ndr_records_path, class: "button")
-            span link_to("RTO Inspections", admin_rto_inspections_path, class: "button")
-            span link_to("Shipping & COD Reconciliation", admin_shipping_reconciliation_path, class: "button")
-          end
+    panel "Shiprocket Fulfillment & Remittance Overview" do
+      div class: "cr-kpi-grid" do
+        div class: "cr-kpi-card" do
+          para "Total Shipments", class: "cr-kpi-label"
+          para sr_scope.count.to_s, class: "cr-kpi-value"
+          para "Pending AWB: #{sr_pending_awb} | Pickup Pending: #{sr_pickup_pending}", class: "cr-kpi-meta"
         end
+        div class: "cr-kpi-card cr-accent-blue" do
+          para "In Transit & OFD", class: "cr-kpi-label"
+          para (sr_counts["picked_up"].to_i + sr_counts["shipped"].to_i + sr_counts["in_transit"].to_i + sr_counts["reached_destination_hub"].to_i + sr_counts["out_for_delivery"].to_i).to_s, class: "cr-kpi-value"
+          para "In Transit: #{sr_counts['in_transit'].to_i + sr_counts['reached_destination_hub'].to_i} | OFD: #{sr_counts['out_for_delivery'].to_i}", class: "cr-kpi-meta"
+        end
+        div class: "cr-kpi-card cr-accent-green" do
+          para "Delivered & Exceptions", class: "cr-kpi-label"
+          para sr_counts["delivered"].to_i.to_s, class: "cr-kpi-value"
+          para "Failed: #{sr_counts['delivery_failed'].to_i} | NDR: #{sr_counts['ndr_pending'].to_i} | Cancelled: #{sr_counts['cancelled'].to_i}", class: "cr-kpi-meta"
+        end
+        div class: "cr-kpi-card cr-accent-amber" do
+          para "RTO & Shipping Cost", class: "cr-kpi-label"
+          para "#{sr_counts['rto_initiated'].to_i + sr_counts['rto_in_transit'].to_i} / #{sr_counts['rto_delivered'].to_i}", class: "cr-kpi-value"
+          para "Est: ₹#{number_with_delimiter(sr_est_cost.round(0))} | Actual: ₹#{number_with_delimiter(sr_actual_cost.round(0))}", class: "cr-kpi-meta"
+        end
+      end
+
+      div class: "cr-quick-actions" do
+        span link_to("Manage Shiprocket Shipments", admin_shiprocket_shipments_path, class: "button")
+        span link_to("NDR Management", admin_ndr_records_path, class: "button")
+        span link_to("RTO Inspections", admin_rto_inspections_path, class: "button")
+        span link_to("Shipping & COD Reconciliation", admin_shipping_reconciliation_path, class: "button")
       end
     end
 
@@ -195,86 +192,92 @@ ActiveAdmin.register_page "Dashboard" do
       Arel.sql("COUNT(*) FILTER (WHERE stock_quantity - reserved_quantity <= 0)")
     )
 
-    columns do
-      column do
-        panel "Inventory Health" do
-          columns do
-            column { h4 "Active SKUs"; h3 stock_stats[0].to_i.to_s }
-            column { h4 "Physical Units"; h3 number_with_delimiter(stock_stats[1].to_i) }
-            column { h4 "Reserved Units"; h3 number_with_delimiter(stock_stats[2].to_i) }
-            column { h4 "Low Stock"; h3 stock_stats[3].to_i.to_s }
-            column { h4 "Out of Stock"; h3 stock_stats[4].to_i.to_s }
-          end
+    panel "Inventory Health" do
+      div class: "cr-kpi-grid cr-kpi-grid--5" do
+        div class: "cr-kpi-card cr-accent-espresso" do
+          para "Active SKUs", class: "cr-kpi-label"
+          para stock_stats[0].to_i.to_s, class: "cr-kpi-value"
+        end
+        div class: "cr-kpi-card cr-accent-green" do
+          para "Physical Units", class: "cr-kpi-label"
+          para number_with_delimiter(stock_stats[1].to_i), class: "cr-kpi-value"
+        end
+        div class: "cr-kpi-card cr-accent-blue" do
+          para "Reserved Units", class: "cr-kpi-label"
+          para number_with_delimiter(stock_stats[2].to_i), class: "cr-kpi-value"
+        end
+        div class: "cr-kpi-card cr-accent-amber" do
+          para "Low Stock", class: "cr-kpi-label"
+          para stock_stats[3].to_i.to_s, class: "cr-kpi-value"
+        end
+        div class: "cr-kpi-card cr-accent-red" do
+          para "Out of Stock", class: "cr-kpi-label"
+          para stock_stats[4].to_i.to_s, class: "cr-kpi-value"
+        end
+      end
 
-          low_stock_variants = Variant.active
-                                      .where("stock_quantity - reserved_quantity <= low_stock_threshold")
-                                      .includes(:product)
-                                      .order(Arel.sql("stock_quantity - reserved_quantity ASC"))
-                                      .limit(10)
+      low_stock_variants = Variant.active
+                                  .where("stock_quantity - reserved_quantity <= low_stock_threshold")
+                                  .includes(:product)
+                                  .order(Arel.sql("stock_quantity - reserved_quantity ASC"))
+                                  .limit(10)
 
-          if low_stock_variants.any?
-            table_for low_stock_variants do
-              column("Product") { |v| v.product ? link_to(v.product.name, admin_product_path(v.product)) : "-" }
-              column("SKU") { |v| link_to(v.sku, admin_variant_path(v)) }
-              column("Physical") { |v| v.stock_quantity }
-              column("Reserved") { |v| v.reserved_quantity }
-              column("Available") do |v|
-                avail = v.available_quantity
-                color = avail.zero? ? "#c62828" : "#ed6c02"
-                span avail, style: "font-weight: bold; color: #{color};"
-              end
+      if low_stock_variants.any?
+        div style: "margin-top: 18px;" do
+          table_for low_stock_variants do
+            column("Product") { |v| v.product ? link_to(v.product.name, admin_product_path(v.product)) : "-" }
+            column("SKU") { |v| link_to(v.sku, admin_variant_path(v)) }
+            column("Physical", &:stock_quantity)
+            column("Reserved", &:reserved_quantity)
+            column("Available") do |v|
+              avail = v.available_quantity
+              color = avail.zero? ? "#b91c1c" : "#b45309"
+              span avail, style: "font-weight: 700; color: #{color};"
             end
           end
         end
       end
     end
 
-    columns do
-      column do
-        panel "Sales Trend (Selected Period)" do
-          daily_revenue = revenue_orders.group_by_day(:created_at, range: from_date..to_date, format: "%b %d").sum(:total_amount)
-          line_chart daily_revenue, height: "260px", colors: ["#1976d2"], xtitle: "Date", ytitle: "Revenue (₹)"
-        end
+    div class: "cr-two-col" do
+      panel "Sales Trend (Selected Period)" do
+        daily_revenue = revenue_orders.group_by_day(:created_at, range: from_date..to_date, format: "%b %d").sum(:total_amount)
+        line_chart daily_revenue, height: "260px", colors: [ "#1976d2" ], xtitle: "Date", ytitle: "Revenue (₹)"
       end
-      column do
-        panel "Orders by Status & Payment Mode" do
-          pie_chart scoped_orders.group(:status).count, height: "260px"
-        end
+
+      panel "Orders by Status" do
+        pie_chart scoped_orders.group(:status).count, height: "260px"
       end
     end
 
-    columns do
-      column do
-        panel "Top Selling Products" do
-          top_products = Product.joins(order_items: :order)
-                                .where(orders: { id: revenue_orders.select(:id) })
-                                .group("products.id, products.name, products.slug")
-                                .select("products.id, products.name, products.slug, SUM(order_items.quantity - order_items.cancelled_quantity) as total_quantity, SUM(order_items.total_price) as total_sales")
-                                .order("total_quantity DESC")
-                                .limit(10)
+    div class: "cr-two-col" do
+      panel "Top Selling Products" do
+        top_products = Product.joins(order_items: :order)
+                              .where(orders: { id: revenue_orders.select(:id) })
+                              .group("products.id, products.name, products.slug")
+                              .select("products.id, products.name, products.slug, SUM(order_items.quantity - order_items.cancelled_quantity) as total_quantity, SUM(order_items.total_price) as total_sales")
+                              .order("total_quantity DESC")
+                              .limit(10)
 
-          table_for top_products do
-            column("Product") { |p| link_to p.name, admin_product_path(p) }
-            column("Units Sold", &:total_quantity)
-            column("Revenue") { |p| "₹#{number_with_delimiter(p.total_sales.to_i)}" }
-          end
+        table_for top_products do
+          column("Product") { |p| link_to p.name, admin_product_path(p) }
+          column("Units Sold", &:total_quantity)
+          column("Revenue") { |p| "₹#{number_with_delimiter(p.total_sales.to_i)}" }
         end
       end
 
-      column do
-        panel "Top Customers (Lifetime Value)" do
-          top_customers = Account.joins(:orders)
-                                 .where(orders: { status: %w[confirmed processing packed ready_to_ship shipped in_transit out_for_delivery delivered] })
-                                 .group("accounts.id, accounts.full_name, accounts.email")
-                                 .select("accounts.id, accounts.full_name, accounts.email, COUNT(orders.id) as orders_count, SUM(orders.total_amount) as ltv")
-                                 .order("ltv DESC")
-                                 .limit(10)
+      panel "Top Customers (Lifetime Value)" do
+        top_customers = Account.joins(:orders)
+                               .where(orders: { status: %w[confirmed processing packed ready_to_ship shipped in_transit out_for_delivery delivered] })
+                               .group("accounts.id, accounts.full_name, accounts.email")
+                               .select("accounts.id, accounts.full_name, accounts.email, COUNT(orders.id) as orders_count, SUM(orders.total_amount) as ltv")
+                               .order("ltv DESC")
+                               .limit(10)
 
-          table_for top_customers do
-            column("Customer") { |a| link_to a.full_name, admin_account_path(a) }
-            column("Orders", &:orders_count)
-            column("Lifetime Value") { |a| "₹#{number_with_delimiter(a.ltv.to_i)}" }
-          end
+        table_for top_customers do
+          column("Customer") { |a| link_to a.full_name, admin_account_path(a) }
+          column("Orders", &:orders_count)
+          column("Lifetime Value") { |a| "₹#{number_with_delimiter(a.ltv.to_i)}" }
         end
       end
     end

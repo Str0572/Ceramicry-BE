@@ -4,9 +4,10 @@ class OrderModificationService
   def self.cancel_items!(order:, item_cancellations:, actor: nil, reason: "Partial cancellation")
     raise ModificationError, "Order cannot be modified at stage #{order.status}" unless order.can_be_cancelled?
 
+    cancelled_value = 0.to_d
+
     ActiveRecord::Base.transaction do
       order.lock!
-      cancelled_value = 0.to_d
 
       item_cancellations.each do |entry|
         oi = order.order_items.find(entry[:order_item_id])
@@ -47,13 +48,12 @@ class OrderModificationService
         actor: actor,
         visible_to_customer: true
       )
-
     end
 
     # Refund the difference after the cancellation is committed (gateway call outside the transaction).
     order.reload
     if order.online_payment? && %w[paid partially_refunded].include?(order.payment_status) && !order.cancelled?
-      refundable_diff = [RefundService.refundable_balance(order) - order.total_amount.to_d, 0.to_d].max
+      refundable_diff = [ RefundService.refundable_balance(order) - order.total_amount.to_d, 0.to_d ].max
       if refundable_diff > 0.01.to_d
         RefundService.issue_refund!(
           order: order,
@@ -63,6 +63,16 @@ class OrderModificationService
         )
       end
     end
+
+    NotificationService.notify(
+      account: order.account,
+      event_type: "order_partial_cancelled",
+      title: "Items Cancelled in Order ##{order.order_number}",
+      message: "Cancelled item(s) worth ₹#{cancelled_value.round(2)}. Updated order total is ₹#{order.reload.total_amount}.",
+      notifiable: order,
+      action_url: "/orders/#{order.order_number}",
+      idempotency_key: "partial_cancel_#{order.id}_#{order.order_activities.count}"
+    )
 
     OrderTrackingChannel.broadcast_order(order.reload)
     order
@@ -110,6 +120,16 @@ class OrderModificationService
         visible_to_customer: true
       )
     end
+
+    NotificationService.notify(
+      account: order.account,
+      event_type: "order_modified",
+      title: "Order ##{order.order_number} Updated",
+      message: "An item quantity was updated to #{new_qty}. New order total: ₹#{order.reload.total_amount}.",
+      notifiable: order,
+      action_url: "/orders/#{order.order_number}",
+      idempotency_key: "order_modified_#{order.id}_#{order.order_activities.count}"
+    )
 
     OrderTrackingChannel.broadcast_order(order.reload)
     order

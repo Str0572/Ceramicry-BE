@@ -31,7 +31,7 @@ class CashfreeService
   def create_order(order:, return_url:)
     total_amount = order.total_amount.to_f.round(2)
     # The delivery address phone is mandatory and validated, so no placeholder number is ever sent.
-    customer_phone = [order.shipping_address&.phone, order.billing_address&.phone, order.account&.mobile]
+    customer_phone = [ order.shipping_address&.phone, order.billing_address&.phone, order.account&.mobile ]
                      .map { |p| p.to_s.gsub(/\D/, "").last(10) }
                      .find { |p| p.length == 10 }
     raise Error, "A valid 10-digit phone number is required for online payment" if customer_phone.blank?

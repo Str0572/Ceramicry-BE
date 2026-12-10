@@ -11,7 +11,7 @@ class CreateInventoryFulfillmentAndFinanceTables < ActiveRecord::Migration[8.0]
       t.datetime :confirmed_at
       t.timestamps
     end
-    add_index :inventory_reservations, [:status, :expires_at]
+    add_index :inventory_reservations, [ :status, :expires_at ]
     add_check_constraint :inventory_reservations, "quantity > 0", name: "check_inventory_reservations_qty_positive"
 
     create_table :stock_movements do |t|
@@ -28,8 +28,8 @@ class CreateInventoryFulfillmentAndFinanceTables < ActiveRecord::Migration[8.0]
       t.jsonb :metadata, default: {}, null: false
       t.timestamps
     end
-    add_index :stock_movements, [:actor_type, :actor_id]
-    add_index :stock_movements, [:variant_id, :created_at]
+    add_index :stock_movements, [ :actor_type, :actor_id ]
+    add_index :stock_movements, [ :variant_id, :created_at ]
     add_index :stock_movements, :movement_type
 
     create_table :inventory_alerts do |t|
@@ -41,7 +41,7 @@ class CreateInventoryFulfillmentAndFinanceTables < ActiveRecord::Migration[8.0]
       t.datetime :resolved_at
       t.timestamps
     end
-    add_index :inventory_alerts, [:variant_id, :alert_type, :status], name: "idx_inventory_alerts_variant_type_status"
+    add_index :inventory_alerts, [ :variant_id, :alert_type, :status ], name: "idx_inventory_alerts_variant_type_status"
 
     create_table :shipments do |t|
       t.references :order, null: false, foreign_key: true
@@ -71,7 +71,7 @@ class CreateInventoryFulfillmentAndFinanceTables < ActiveRecord::Migration[8.0]
       t.integer :quantity, null: false
       t.timestamps
     end
-    add_index :shipment_items, [:shipment_id, :order_item_id], unique: true
+    add_index :shipment_items, [ :shipment_id, :order_item_id ], unique: true
 
     create_table :shipment_tracking_events do |t|
       t.references :order, null: false, foreign_key: true
@@ -88,9 +88,9 @@ class CreateInventoryFulfillmentAndFinanceTables < ActiveRecord::Migration[8.0]
       t.jsonb :raw_payload, default: {}, null: false
       t.timestamps
     end
-    add_index :shipment_tracking_events, [:shiprocket_shipment_id, :event_fingerprint],
+    add_index :shipment_tracking_events, [ :shiprocket_shipment_id, :event_fingerprint ],
               unique: true, name: "idx_shipment_tracking_events_dedup"
-    add_index :shipment_tracking_events, [:order_id, :event_time], name: "idx_shipment_tracking_events_order_time"
+    add_index :shipment_tracking_events, [ :order_id, :event_time ], name: "idx_shipment_tracking_events_order_time"
 
     create_table :ndr_records do |t|
       t.references :order, null: false, foreign_key: true
@@ -111,7 +111,7 @@ class CreateInventoryFulfillmentAndFinanceTables < ActiveRecord::Migration[8.0]
     end
     add_index :ndr_records, :status
     add_index :ndr_records, :awb_code
-    add_index :ndr_records, [:order_id, :reported_at]
+    add_index :ndr_records, [ :order_id, :reported_at ]
 
     create_table :rto_inspections do |t|
       t.references :order, null: false, foreign_key: true
@@ -154,8 +154,8 @@ class CreateInventoryFulfillmentAndFinanceTables < ActiveRecord::Migration[8.0]
       t.jsonb :metadata, default: {}, null: false
       t.timestamps
     end
-    add_index :order_activities, [:order_id, :created_at]
-    add_index :order_activities, [:actor_type, :actor_id]
+    add_index :order_activities, [ :order_id, :created_at ]
+    add_index :order_activities, [ :actor_type, :actor_id ]
 
     create_table :return_requests do |t|
       t.string :return_number, null: false
@@ -292,7 +292,7 @@ class CreateInventoryFulfillmentAndFinanceTables < ActiveRecord::Migration[8.0]
       t.datetime :processed_at
       t.timestamps
     end
-    add_index :webhook_events, [:provider, :event_key], unique: true
+    add_index :webhook_events, [ :provider, :event_key ], unique: true
     add_index :webhook_events, :status
   end
 end

@@ -50,8 +50,8 @@ class InventoryReservationService
 
         qty = res.quantity
         prev_stock = variant.stock_quantity
-        new_reserved = [variant.reserved_quantity - qty, 0].max
-        new_stock = [prev_stock - qty, new_reserved].max
+        new_reserved = [ variant.reserved_quantity - qty, 0 ].max
+        new_stock = [ prev_stock - qty, new_reserved ].max
 
         variant.update!(reserved_quantity: new_reserved, stock_quantity: new_stock)
         res.update!(status: "confirmed", confirmed_at: Time.current)
@@ -93,7 +93,7 @@ class InventoryReservationService
       reservations.each do |res|
         variant = locked_variants[res.variant_id]
         if variant
-          variant.update!(reserved_quantity: [variant.reserved_quantity - res.quantity, 0].max)
+          variant.update!(reserved_quantity: [ variant.reserved_quantity - res.quantity, 0 ].max)
         end
         res.update!(status: status, released_at: Time.current)
       end
@@ -122,7 +122,7 @@ class InventoryReservationService
     InventoryReservation.expired_active.where(order_id: nil).find_each do |res|
       ActiveRecord::Base.transaction do
         variant = Variant.lock.find_by(id: res.variant_id)
-        variant&.update!(reserved_quantity: [variant.reserved_quantity - res.quantity, 0].max)
+        variant&.update!(reserved_quantity: [ variant.reserved_quantity - res.quantity, 0 ].max)
         res.update!(status: "expired", released_at: Time.current)
         released_count += 1
       end

@@ -2,7 +2,7 @@ require "digest"
 
 module Api
   class AccountsController < ApplicationController
-    skip_before_action :authenticate_request, only: [:signup, :forgot_password, :otp_confirmation, :reset_user_password]
+    skip_before_action :authenticate_request, only: [ :signup, :forgot_password, :otp_confirmation, :reset_user_password ]
 
     OTP_MAX_ATTEMPTS = 5
     OTP_LOCK_DURATION = 15.minutes

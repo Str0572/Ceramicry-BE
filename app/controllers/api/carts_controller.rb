@@ -1,7 +1,7 @@
 module Api
   class CartsController < ApplicationController
     before_action :set_cart
-    before_action :set_cart_item, only: [:update_item, :destroy_item]
+    before_action :set_cart_item, only: [ :update_item, :destroy_item ]
 
     def show
       render_cart
@@ -73,8 +73,8 @@ module Api
     private
 
     def render_cart(message: nil, status: :ok)
-      cart = Cart.includes(cart_items: [{ variant: { product_images_attachments: :blob } },
-                                        { product: [{ subcategory: :category }, { variants: { product_images_attachments: :blob } }] }])
+      cart = Cart.includes(cart_items: [ { variant: { product_images_attachments: :blob } },
+                                        { product: [ { subcategory: :category }, { variants: { product_images_attachments: :blob } } ] } ])
                  .find(@cart.id)
       items = cart.cart_items.to_a
       offer = cart.offer_code.present? ? Offer.find_by(code: cart.offer_code) : nil

@@ -5,14 +5,14 @@ module Importers
     def import_row(row)
       code = row["code"].to_s.strip
       discount = row["discount"].to_s.strip
-      discount_type = row["discount_type"].to_s.strip.presence || 'percentage'
+      discount_type = row["discount_type"].to_s.strip.presence || "percentage"
       min_order = row["min_order"].to_s.strip
       description = row["description"].to_s.strip.presence
-      active = normalize_bool(row["active"]) 
+      active = normalize_bool(row["active"])
       expires_at = row["expires_at"].to_s.strip.presence
       usage_limit = row["usage_limit"].to_s.strip
 
-      raise "code and discount required" if [code, discount].any?(&:blank?)
+      raise "code and discount required" if [ code, discount ].any?(&:blank?)
 
       offer = Offer.find_or_initialize_by(code: code)
       offer.discount = discount.to_f
@@ -35,11 +35,9 @@ module Importers
     def normalize_bool(value)
       return nil if value.nil?
       v = value.to_s.strip.downcase
-      return true if v.in?(["true", "1", "yes", "y"])
-      return false if v.in?(["false", "0", "no", "n"])
+      return true if v.in?([ "true", "1", "yes", "y" ])
+      return false if v.in?([ "false", "0", "no", "n" ])
       nil
     end
   end
 end
-
-

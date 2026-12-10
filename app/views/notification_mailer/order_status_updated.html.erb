@@ -1,9 +1,22 @@
-<h2 style="color: #3b82f6;">Order <%= @order.order_number %> Update</h2>
-<p>Hello <%= @user.full_name || @user.email %>,</p>
-<p>Your order status is now: <strong><%= @status.humanize %></strong>.</p>
-<ul>
-  <li>Order Placed: <%= @order.created_at.strftime('%d %b %Y, %I:%M %p') %></li>
-  <li>Current Status: <strong><%= @status.humanize %></strong></li>
-</ul>
-<p>You can follow your order status in your account any time.</p>
-<p style="margin-top:24px;">Thank you for shopping with us!<br>Team Ceramicry</p>
+<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #FAF6F0; color: #4E3122; border-radius: 10px;">
+  <h2 style="margin-bottom: 10px; color: #4E3122;">Order #<%= @order.order_number %> Update</h2>
+  <p>Hello <%= @user.full_name.presence || @user.email %>,</p>
+  <p>Your order status is now: <strong style="color: #A9512A;"><%= @status.humanize %></strong>.</p>
+  <ul style="line-height: 1.8; background: #ffffff; padding: 14px 20px 14px 32px; border-radius: 8px; border: 1px solid #E3C79B;">
+    <li>Order Placed: <%= @order.created_at.in_time_zone('Asia/Kolkata').strftime('%d %b %Y, %I:%M %p') %></li>
+    <li>Current Status: <strong><%= @status.humanize %></strong></li>
+    <% if @shipment&.courier_name.present? %>
+      <li>Courier Partner: <strong><%= @shipment.courier_name %></strong></li>
+    <% end %>
+    <% if @shipment&.awb_code.present? %>
+      <li>AWB Tracking Number: <strong><%= @shipment.awb_code %></strong></li>
+    <% end %>
+  </ul>
+  <p style="margin-top: 18px;">
+    <% track_href = @shipment&.tracking_url.presence || "#{@frontend_url}/orders/#{@order.order_number}/track" %>
+    <a href="<%= track_href %>" style="display: inline-block; padding: 10px 20px; background: #A9512A; color: #FAF6F0; text-decoration: none; border-radius: 999px; font-weight: bold;">
+      Track Your Order
+    </a>
+  </p>
+  <p style="margin-top: 24px; font-size: 13px; color: #6B4D3B;">Thank you for shopping with us!<br>Team Ceramicry</p>
+</div>

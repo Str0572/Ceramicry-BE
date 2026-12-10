@@ -14,7 +14,7 @@ class RefundService
   def self.refundable_balance(order)
     paid = order.payment_transactions.where(status: %w[successful partially_refunded refund_pending refunded]).sum(:amount).to_d
     paid = order.total_amount.to_d if paid.zero? && order.cash_on_delivery? && order.paid?
-    [paid - order.refunds.where(status: COUNTED_STATUSES).sum(:amount).to_d, 0.to_d].max
+    [ paid - order.refunds.where(status: COUNTED_STATUSES).sum(:amount).to_d, 0.to_d ].max
   end
 
   def self.issue_refund!(order:, amount:, reason:, admin: nil, return_request: nil, gateway_sync: true)
@@ -85,7 +85,7 @@ class RefundService
       idempotency_key: "refund_#{refund.id}_#{refund.status}"
     )
 
-    [refund, credit_note]
+    [ refund, credit_note ]
   end
 
   def self.finalize!(order:, refund:, reason:, admin:, return_request:)

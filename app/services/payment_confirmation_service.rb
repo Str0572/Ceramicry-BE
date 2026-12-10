@@ -58,6 +58,19 @@ class PaymentConfirmationService
       order.update_status!("confirmed", notes: note, created_by: nil)
     end
     remove_ordered_items_from_cart!(order)
+    if order.account&.email.present?
+      NotificationMailer.payment_confirmed(order.account, order, gateway_payment_id).deliver_later
+    end
+    NotificationService.notify(
+      account: order.account,
+      event_type: "payment_confirmed",
+      title: "Payment Confirmed for Order ##{order.order_number}",
+      message: "Your online payment of ₹#{order.total_amount} was verified#{gateway_payment_id.present? ? " (Ref: #{gateway_payment_id})" : ''}.",
+      notifiable: order,
+      action_url: "/orders/#{order.order_number}",
+      idempotency_key: "payment_confirmed_#{order.id}",
+      send_email: false
+    )
     Result.new(status: :confirmed, order: order, message: "Order placed and payment verified successfully")
   rescue InventoryReservationService::InsufficientStockError, InventoryService::InsufficientStockError => e
     order.reload

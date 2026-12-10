@@ -39,7 +39,7 @@ class Address < ApplicationRecord
   end
 
   def full_address
-    [address_line1, address_line2, city, state, pincode, country].compact_blank.join(", ")
+    [ address_line1, address_line2, city, state, pincode, country ].compact_blank.join(", ")
   end
 
   private

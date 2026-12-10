@@ -5,7 +5,7 @@ Rails.application.configure do
   # BACKEND_BASE_URL may be a full URL with a trailing slash; only host/protocol are used for links.
   backend_uri = URI.parse(ENV.fetch("BACKEND_BASE_URL", "https://ceramicry.onrender.com").to_s.strip)
   backend_url_options = { host: backend_uri.host, protocol: backend_uri.scheme || "https" }
-  backend_url_options[:port] = backend_uri.port if backend_uri.port && ![80, 443].include?(backend_uri.port)
+  backend_url_options[:port] = backend_uri.port if backend_uri.port && ![ 80, 443 ].include?(backend_uri.port)
   Rails.application.routes.default_url_options.merge!(backend_url_options)
   config.active_storage.default_url_options = backend_url_options
 
@@ -87,6 +87,6 @@ Rails.application.configure do
 
   # Host header protection: only the API's own domain(s). Extra hosts can be added with
   # ALLOWED_HOSTS="api.example.com,www.example.com".
-  config.hosts = ([backend_uri.host] + ENV.fetch("ALLOWED_HOSTS", "").split(",").map(&:strip)).compact_blank.uniq
+  config.hosts = ([ backend_uri.host ] + ENV.fetch("ALLOWED_HOSTS", "").split(",").map(&:strip)).compact_blank.uniq
   config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
 end

@@ -79,7 +79,7 @@ ActiveAdmin.register ServiceablePincode do
     csv_data = CSV.generate(headers: true) do |csv|
       csv << %w[pincode city state serviceable cod_available courier_name min_delivery_days max_delivery_days shipping_charge_override]
       ServiceablePincode.order(:pincode).find_each do |p|
-        csv << [p.pincode, p.city, p.state, p.serviceable, p.cod_available, p.courier_name, p.min_delivery_days, p.max_delivery_days, p.shipping_charge_override]
+        csv << [ p.pincode, p.city, p.state, p.serviceable, p.cod_available, p.courier_name, p.min_delivery_days, p.max_delivery_days, p.shipping_charge_override ]
       end
     end
     send_data csv_data, filename: "serviceable-pincodes-#{Date.current}.csv", type: "text/csv"

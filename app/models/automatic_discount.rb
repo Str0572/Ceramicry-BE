@@ -41,13 +41,13 @@ class AutomaticDiscount < ApplicationRecord
     return 0.to_d if eligible_subtotal < min_order_amount.to_d
 
     raw = case discount_type
-          when "percentage"
+    when "percentage"
             (eligible_subtotal * discount_value.to_d / 100.0).round(2)
-          when "fixed", "min_order"
-            [discount_value.to_d, eligible_subtotal].min
-          when "buy_x_get_y"
-            bx = [buy_quantity.to_i, 1].max
-            gy = [get_quantity.to_i, 0].max
+    when "fixed", "min_order"
+            [ discount_value.to_d, eligible_subtotal ].min
+    when "buy_x_get_y"
+            bx = [ buy_quantity.to_i, 1 ].max
+            gy = [ get_quantity.to_i, 0 ].max
             if gy.zero?
               0.to_d
             else
@@ -55,14 +55,14 @@ class AutomaticDiscount < ApplicationRecord
               free_count = (unit_prices.size / (bx + gy)) * gy
               unit_prices.first(free_count).sum
             end
-          else
+    else
             0.to_d
-          end
-
-    if max_discount_amount.present? && max_discount_amount.to_d > 0
-      raw = [raw, max_discount_amount.to_d].min
     end
 
-    [raw, eligible_subtotal].min.round(2)
+    if max_discount_amount.present? && max_discount_amount.to_d > 0
+      raw = [ raw, max_discount_amount.to_d ].min
+    end
+
+    [ raw, eligible_subtotal ].min.round(2)
   end
 end

@@ -38,6 +38,12 @@ class SupportTicketMessage < ApplicationRecord
       if support_ticket.status == "waiting_for_customer"
         support_ticket.update!(status: "waiting_for_support")
       end
+      AlertService.notify(
+        title: "Customer Reply on Ticket ##{support_ticket.ticket_number}",
+        message: "#{sender.full_name.presence || sender.email}: #{body.truncate(160)}",
+        severity: "info",
+        context: { ticket_number: support_ticket.ticket_number }
+      )
     end
   end
 end

@@ -45,14 +45,14 @@ class DatabaseBackupService
     if cfg[:url].present?
       uri = URI.parse(cfg[:url])
       env = { "PGPASSWORD" => CGI.unescape(uri.password.to_s) }
-      args = ["--host=#{uri.host}", "--port=#{uri.port || 5432}", "--username=#{CGI.unescape(uri.user.to_s)}", uri.path.delete_prefix("/")]
+      args = [ "--host=#{uri.host}", "--port=#{uri.port || 5432}", "--username=#{CGI.unescape(uri.user.to_s)}", uri.path.delete_prefix("/") ]
     else
       env = { "PGPASSWORD" => cfg[:password].to_s }
-      args = ["--host=#{cfg[:host] || 'localhost'}", "--port=#{cfg[:port] || 5432}"]
+      args = [ "--host=#{cfg[:host] || 'localhost'}", "--port=#{cfg[:port] || 5432}" ]
       args << "--username=#{cfg[:username]}" if cfg[:username].present?
       args << cfg[:database].to_s
     end
-    [env, args]
+    [ env, args ]
   end
 
   def bucket

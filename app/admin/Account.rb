@@ -43,7 +43,7 @@ ActiveAdmin.register Account do
     valid_orders = account.orders.where.not(status: "cancelled")
     total_spent = valid_orders.sum(:total_amount).to_d
     order_count = valid_orders.count
-    months_active = [((Time.current - account.created_at) / 30.days).ceil, 1].max
+    months_active = [ ((Time.current - account.created_at) / 30.days).ceil, 1 ].max
     avg_freq_per_month = (order_count.to_f / months_active).round(2)
 
     attributes_table do

@@ -33,7 +33,7 @@ class PaymentTransaction < ApplicationRecord
   def refundable_remaining
     return 0.to_d unless status.in?(%w[successful partially_refunded refund_pending])
 
-    [amount.to_d - refunded_total, 0.to_d].max
+    [ amount.to_d - refunded_total, 0.to_d ].max
   end
 
   private

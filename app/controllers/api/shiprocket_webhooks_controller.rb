@@ -5,6 +5,11 @@ module Api
     def receive
       unless valid_webhook_secret?
         Rails.logger.warn("Shiprocket webhook unauthorized attempt")
+        AlertService.notify(
+          title: "Unauthorized Shiprocket webhook attempt",
+          message: "Incoming Shiprocket webhook failed signature/secret verification.",
+          severity: "warning"
+        )
         return head :unauthorized
       end
 

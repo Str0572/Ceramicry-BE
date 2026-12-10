@@ -1,6 +1,6 @@
 module Api
   class ReturnsController < ApplicationController
-    before_action :set_return_request, only: [:show, :credit_note]
+    before_action :set_return_request, only: [ :show, :credit_note ]
 
     def index
       returns = current_user.return_requests

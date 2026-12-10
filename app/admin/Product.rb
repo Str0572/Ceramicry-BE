@@ -2,9 +2,9 @@ ActiveAdmin.register Product do
   permit_params :name, :slug, :sku, :hsn_code, :tax_category, :tax_inclusive, :processing_days,
                 :tax_rate, :description, :material, :pieces_count, :brand, :is_featured, :is_new,
                 :active, :views_count, :subcategory_id,
-                product_features_attributes: [:id, :name, :_destroy],
-                product_specifications_attributes: [:id, :key, :value, :_destroy],
-                product_includes_attributes: [:id, :item, :_destroy]
+                product_features_attributes: [ :id, :name, :_destroy ],
+                product_specifications_attributes: [ :id, :key, :value, :_destroy ],
+                product_includes_attributes: [ :id, :item, :_destroy ]
 
   includes :variants, subcategory: :category
   config.batch_actions = true

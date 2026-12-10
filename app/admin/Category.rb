@@ -23,11 +23,11 @@ ActiveAdmin.register Category do
   end
 
   show do
-		attributes_table do
-	    row :name
-	    row :slug
-	    row :description
-		end  
+    attributes_table do
+      row :name
+      row :slug
+      row :description
+    end
   end
 
   controller do
@@ -36,7 +36,7 @@ ActiveAdmin.register Category do
     end
   end
   action_item :import, only: :index do
-    link_to 'Import CSV/XLSX', import_admin_categories_path
+    link_to "Import CSV/XLSX", import_admin_categories_path
   end
 
   collection_action :import, method: :get do
@@ -52,7 +52,7 @@ ActiveAdmin.register Category do
 
   collection_action :do_import, method: :post do
     if params[:file].blank?
-      redirect_to admin_categories_path, alert: 'Please attach a file.' and return
+      redirect_to admin_categories_path, alert: "Please attach a file." and return
     end
     result = Importers::CategoryImporter.new(params[:file]).call
     notice = "Imported: #{result.results[:created]} created, #{result.results[:updated]} updated"

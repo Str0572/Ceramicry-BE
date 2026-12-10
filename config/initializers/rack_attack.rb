@@ -152,9 +152,9 @@ class Rack::Attack
     retry_after = (match_data[:period] || 60).to_i
     body = {
       success: false,
-      errors: [{ code: "rate_limited", message: "Too many requests. Please wait #{retry_after} seconds and try again." }]
+      errors: [ { code: "rate_limited", message: "Too many requests. Please wait #{retry_after} seconds and try again." } ]
     }.to_json
 
-    [429, { "Content-Type" => "application/json", "Retry-After" => retry_after.to_s }, [body]]
+    [ 429, { "Content-Type" => "application/json", "Retry-After" => retry_after.to_s }, [ body ] ]
   end
 end

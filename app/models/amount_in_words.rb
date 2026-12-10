@@ -18,7 +18,7 @@ module AmountInWords
     return "Zero" if n.zero?
 
     parts = []
-    [[10_000_000, "Crore"], [100_000, "Lakh"], [1000, "Thousand"], [100, "Hundred"]].each do |size, name|
+    [ [ 10_000_000, "Crore" ], [ 100_000, "Lakh" ], [ 1000, "Thousand" ], [ 100, "Hundred" ] ].each do |size, name|
       next if n < size
 
       count = n / size
@@ -32,6 +32,6 @@ module AmountInWords
   def below_hundred(n)
     return ONES[n] if n < 20
 
-    [TENS[n / 10], (n % 10).positive? ? ONES[n % 10] : nil].compact.join(" ")
+    [ TENS[n / 10], (n % 10).positive? ? ONES[n % 10] : nil ].compact.join(" ")
   end
 end

@@ -19,7 +19,7 @@ class AlertService
 
   def self.deliver!(title, message, severity, context)
     subject = "[Ceramicry #{severity.upcase}] #{title}"
-    body = [message, context.presence && "Details: #{context.to_json}"].compact.join("\n\n")
+    body = [ message, context.presence && "Details: #{context.to_json}" ].compact.join("\n\n")
 
     recipient = ENV["ALERT_EMAIL"].presence || BusinessSetting.current.support_email
     NotificationMailer.generic_notification(recipient, subject, body).deliver_now if recipient.present?

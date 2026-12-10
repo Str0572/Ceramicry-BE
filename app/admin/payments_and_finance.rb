@@ -191,9 +191,9 @@ ActiveAdmin.register_page "Financial Reports" do
 
   page_action :export_gst_csv, method: :get do
     csv_data = CSV.generate(headers: true) do |csv|
-      csv << ["Invoice #", "Order #", "Date", "Place of Supply", "GST Type", "Subtotal", "CGST", "SGST", "IGST", "Total Tax", "Grand Total", "Payment Status"]
+      csv << [ "Invoice #", "Order #", "Date", "Place of Supply", "GST Type", "Subtotal", "CGST", "SGST", "IGST", "Total Tax", "Grand Total", "Payment Status" ]
       Order.where.not(invoice_number: nil).order(invoice_issued_at: :desc).find_each do |o|
-        csv << [o.invoice_number, o.order_number, o.invoice_issued_at&.to_date, o.place_of_supply, o.gst_type, o.subtotal, o.cgst_amount, o.sgst_amount, o.igst_amount, o.tax_amount, o.total_amount, o.payment_status]
+        csv << [ o.invoice_number, o.order_number, o.invoice_issued_at&.to_date, o.place_of_supply, o.gst_type, o.subtotal, o.cgst_amount, o.sgst_amount, o.igst_amount, o.tax_amount, o.total_amount, o.payment_status ]
       end
     end
     send_data csv_data, filename: "ceramicry-gst-tax-report-#{Date.current}.csv", type: "text/csv"

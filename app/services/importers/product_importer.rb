@@ -10,11 +10,11 @@ module Importers
       material = row["material"].to_s.strip
       pieces_count = row["pieces_count"].to_s.strip
       brand = row["brand"].to_s.strip.presence
-      is_featured = normalize_bool(row["is_featured"]) 
-      is_new = normalize_bool(row["is_new"]) 
+      is_featured = normalize_bool(row["is_featured"])
+      is_new = normalize_bool(row["is_new"])
       tax_rate = row["tax_rate"].to_s.strip
 
-      raise "name, slug, sku, subcategory_slug, material, pieces_count required" if [name, slug, sku, sub_slug, material, pieces_count].any?(&:blank?)
+      raise "name, slug, sku, subcategory_slug, material, pieces_count required" if [ name, slug, sku, sub_slug, material, pieces_count ].any?(&:blank?)
 
       subcategory = Subcategory.find_by!(slug: sub_slug)
       product = Product.find_or_initialize_by(slug: slug)
@@ -39,11 +39,9 @@ module Importers
     def normalize_bool(value)
       return nil if value.nil?
       v = value.to_s.strip.downcase
-      return true if v.in?(["true", "1", "yes", "y"])
-      return false if v.in?(["false", "0", "no", "n"])
+      return true if v.in?([ "true", "1", "yes", "y" ])
+      return false if v.in?([ "false", "0", "no", "n" ])
       nil
     end
   end
 end
-
-

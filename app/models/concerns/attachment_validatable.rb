@@ -13,7 +13,7 @@ module AttachmentValidatable
           attachment = public_send(attr)
           next unless attachment.attached?
 
-          blobs = attachment.is_a?(ActiveStorage::Attached::Many) ? attachment.attachments.map(&:blob) : [attachment.blob]
+          blobs = attachment.is_a?(ActiveStorage::Attached::Many) ? attachment.attachments.map(&:blob) : [ attachment.blob ]
           blobs.each do |blob|
             unless ALLOWED_IMAGE_TYPES.include?(blob.content_type)
               errors.add(attr, "must be a JPEG, PNG, or WebP image")

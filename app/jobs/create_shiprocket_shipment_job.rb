@@ -15,5 +15,10 @@ class CreateShiprocketShipmentJob < ApplicationJob
     )
   rescue ShiprocketFulfillmentService::FulfillmentError, ShiprocketService::Error => e
     Rails.logger.error("CreateShiprocketShipmentJob Shiprocket error for order #{order_id}: #{e.message}")
+    ShiprocketFulfillmentService.notify_admin_failure!(
+      title: "Shiprocket Shipment Creation Failed for Order ##{order&.order_number || order_id}",
+      message: e.message,
+      order: order
+    )
   end
 end

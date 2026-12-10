@@ -33,7 +33,7 @@ class Product < ApplicationRecord
   scope :inactive_only, -> { where(deleted_at: nil, active: false) }
   scope :deleted_only, -> { where.not(deleted_at: nil) }
 
-  CARD_RELATIONS = [{ subcategory: :category }, { variants: { product_images_attachments: :blob } }].freeze
+  CARD_RELATIONS = [ { subcategory: :category }, { variants: { product_images_attachments: :blob } } ].freeze
   DETAIL_RELATIONS = [
     :product_features, :product_specifications, :product_includes,
     { subcategory: :category }, { variants: { product_images_attachments: :blob } }
@@ -121,9 +121,9 @@ class Product < ApplicationRecord
   def self.search_rank_sql(raw_query)
     q = raw_query.to_s.strip.first(100)
     prefix = q.downcase.scan(/[\p{L}\p{N}]+/).map { |t| "#{t}:*" }.join(" & ")
-    return sanitize_sql_array(["similarity(products.name, ?)", q]) if prefix.blank?
+    return sanitize_sql_array([ "similarity(products.name, ?)", q ]) if prefix.blank?
 
-    sanitize_sql_array(["ts_rank(products.search_vector, to_tsquery('simple', ?)) + similarity(products.name, ?)", prefix, q])
+    sanitize_sql_array([ "ts_rank(products.search_vector, to_tsquery('simple', ?)) + similarity(products.name, ?)", prefix, q ])
   end
 
   private

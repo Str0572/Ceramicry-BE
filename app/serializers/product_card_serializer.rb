@@ -33,7 +33,7 @@ class ProductCardSerializer < ActiveModel::Serializer
   end
 
   def image
-    variant = ([primary_variant] + live_variants).compact.find { |v| v.product_images.attached? }
+    variant = ([ primary_variant ] + live_variants).compact.find { |v| v.product_images.attached? }
     variant ? ImageUrl.for(variant.product_images.first, width: 600) : nil
   end
 

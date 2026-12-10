@@ -9,7 +9,7 @@ class Subcategory < ApplicationRecord
   validates :slug, presence: true, uniqueness: true
   validates_image_attachment :img_icon
 
-  before_validation :set_slug, on: [:create, :update]
+  before_validation :set_slug, on: [ :create, :update ]
   before_destroy :check_for_products
   after_commit :invalidate_catalog_cache
 

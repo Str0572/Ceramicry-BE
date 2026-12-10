@@ -7,7 +7,7 @@ class InventoryAlertService
     if avail <= 0
       create_alert_once(variant, "out_of_stock", avail, "SKU #{variant.sku} (#{variant.product&.name}) is out of stock.")
       resolve_alerts(variant, %w[low_stock critical_stock])
-    elsif avail <= [variant.low_stock_threshold / 2, 1].max
+    elsif avail <= [ variant.low_stock_threshold / 2, 1 ].max
       create_alert_once(variant, "critical_stock", avail, "SKU #{variant.sku} (#{variant.product&.name}) is critically low (#{avail} left).")
       resolve_alerts(variant, %w[out_of_stock])
     elsif avail <= variant.low_stock_threshold
@@ -28,7 +28,11 @@ class InventoryAlertService
       stock_at_alert: stock,
       message: message
     )
-    AlertService.notify(title: "Out of stock: #{variant.sku}", message: message, context: { variant_id: variant.id }) if alert_type == "out_of_stock"
+    if alert_type == "out_of_stock"
+      AlertService.notify(title: "Out of stock: #{variant.sku}", message: message, severity: "critical", context: { variant_id: variant.id })
+    elsif alert_type == "critical_stock"
+      AlertService.notify(title: "Critical low stock: #{variant.sku}", message: message, severity: "warning", context: { variant_id: variant.id })
+    end
   end
 
   def self.resolve_alerts(variant, types)

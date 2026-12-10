@@ -1,7 +1,6 @@
 ActiveAdmin.register Address do
-
   actions :index, :show
-  
+
   index do
     selectable_column
     id_column
@@ -20,7 +19,7 @@ ActiveAdmin.register Address do
     end
     actions
   end
-  
+
   filter :country
   filter :state
   filter :city
@@ -40,7 +39,7 @@ ActiveAdmin.register Address do
       row :is_default
       row "Account" do |a|
         a.account&.full_name if a.account
-      end 
+      end
     end
   end
 end

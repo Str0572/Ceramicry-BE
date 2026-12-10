@@ -1,51 +1,432 @@
+@import "arctic_admin/variables/box_shadows";
 @import "arctic_admin/base";
 @import "activeadmin_addons/all";
 
-$status-tag-pending-color:       #f4c542;  // yellow-orange (waiting)
-$status-tag-confirmed-color:     #2ecc71;  // green (confirmed)
-$status-tag-processing-color:    #3498db;  // blue (in progress)
-$status-tag-shipped-color:       #17a2b8;  // teal-blue (shipped)
-$status-tag-outdelivery-color:   #007bff;  // bright blue (out for delivery)
-$status-tag-delivered-color:     #28a745;  // strong green (delivered)
-$status-tag-cancelled-color:     #dc3545;  // red (cancelled)
-$status-tag-returned-color:      #fd7e14;  // orange (returned)
-$status-tag-refunded-color:      #6f42c1;  // purple (refunded)
+// Prevent long nested menu titles ("Security & Compliance") from overlapping the dropdown caret
+#tabs .menu_item.has_nested > a:nth-child(1) {
+  padding-right: 36px;
+}
 
+// Give ActiveAdmin scope tabs, header action items, and table actions natural wrapping with clean spacing
+.table_tools {
+  .batch_actions_selector {
+    margin-bottom: 8px;
+  }
+
+  .scopes {
+    .table_tools_segmented_control {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 4px 0 8px 0;
+      padding: 0;
+    }
+
+    li.scope {
+      display: inline-block;
+      margin: 0;
+
+      a {
+        float: none;
+        margin: 0;
+        padding: 6px 12px;
+        border: 1px solid $primary-color;
+        border-radius: 4px;
+      }
+    }
+  }
+}
+
+#titlebar_right .action_items {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  .action_item {
+    display: inline-flex;
+    white-space: nowrap;
+  }
+}
+
+.table_actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+
+  .member_link {
+    display: inline-block;
+    white-space: nowrap;
+    margin: 0 !important;
+  }
+}
+
+// Keep filter sidebar fields crisp while preserving native sizing & colors
+#sidebar .filter_form {
+  .filter_form_field {
+    margin-bottom: 12px;
+
+    input,
+    select {
+      border-radius: 6px;
+      border: 1px solid #d7dfe3;
+      padding: 6px 10px;
+      min-height: 34px;
+      box-sizing: border-box;
+
+      &:focus {
+        outline: none;
+        border-color: $primary-color;
+        box-shadow: 0 0 0 3px rgba(75, 172, 254, 0.18);
+      }
+    }
+  }
+
+  .buttons {
+    display: flex;
+    gap: 8px;
+
+    input[type="submit"],
+    .clear_filters_btn {
+      flex: 1;
+      text-align: center;
+      white-space: nowrap;
+    }
+  }
+}
+
+// Clean stacked Form spacing & crisp inputs (using ArcticAdmin primary blue & native font sizes)
+body.active_admin form.formtastic {
+  fieldset.inputs {
+    background: #ffffff;
+    border: 1px solid #e4eaec;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    padding: 0 0 10px 0;
+    margin-bottom: 18px;
+
+    legend {
+      display: block;
+      width: 100%;
+      padding: 0;
+      margin-bottom: 6px;
+
+      span {
+        display: block;
+        width: 100%;
+        padding: 12px 18px;
+        background: #f8fafb;
+        border-bottom: 1px solid #e4eaec;
+        font-weight: 700;
+        color: $text-color-important;
+      }
+    }
+
+    ol {
+      padding: 4px 18px 8px 18px;
+    }
+  }
+
+  .input {
+    padding: 10px 0 !important;
+    margin: 0 !important;
+    border-bottom: 1px solid #f1f5f7;
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    .label,
+    label {
+      float: none !important;
+      display: block !important;
+      width: 100% !important;
+      height: auto !important;
+      text-align: left !important;
+      padding: 0 0 5px 0 !important;
+      margin: 0 !important;
+      font-weight: 600;
+      color: $text-color-important;
+    }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="number"],
+    input[type="url"],
+    input[type="tel"],
+    input[type="date"],
+    input[type="datetime-local"],
+    input[type="search"],
+    textarea,
+    select {
+      width: 100% !important;
+      max-width: 680px;
+      min-height: 36px;
+      padding: 7px 11px !important;
+      background-color: #ffffff;
+      border: 1px solid #d7dfe3;
+      border-radius: 6px;
+      box-sizing: border-box;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+      &:focus {
+        outline: none;
+        border-color: $primary-color;
+        box-shadow: 0 0 0 3px rgba(75, 172, 254, 0.18);
+      }
+    }
+
+    textarea {
+      min-height: 90px;
+    }
+
+    .select2-container {
+      width: 100% !important;
+      max-width: 680px !important;
+
+      .select2-selection--single {
+        height: 36px !important;
+        border: 1px solid #d7dfe3 !important;
+        border-radius: 6px !important;
+        display: flex;
+        align-items: center;
+      }
+    }
+
+    &.boolean {
+      margin-left: 0 !important;
+
+      label {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0 !important;
+      }
+
+      input[type="checkbox"] {
+        width: 16px !important;
+        height: 16px !important;
+        margin: 0 !important;
+      }
+    }
+
+    .inline-hints {
+      margin: 5px 0 0 0 !important;
+      color: #76838f;
+    }
+
+    .inline-errors {
+      margin: 5px 0 0 0 !important;
+      color: $error;
+      font-weight: 600;
+    }
+  }
+
+  fieldset.actions {
+    padding: 4px 0 20px 0;
+
+    ol {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    li {
+      margin: 0 !important;
+      padding: 0 !important;
+      white-space: nowrap;
+    }
+
+    input[type="submit"] {
+      width: auto !important;
+      min-width: 120px;
+    }
+  }
+}
+
+// Status tags (preserve native status styling + extra order/shipment statuses)
 .status_tag {
-  &.pending {
-    background: $status-tag-pending-color;
-    color: #fff;
+  &.pending { background: #f4c542; color: #fff; }
+  &.confirmed { background: #2ecc71; color: #fff; }
+  &.processing { background: #3498db; color: #fff; }
+  &.shipped { background: #17a2b8; color: #fff; }
+  &.out_for_delivery { background: #007bff; color: #fff; }
+  &.delivered { background: #28a745; color: #fff; }
+  &.cancelled { background: #dc3545; color: #fff; }
+  &.returned { background: #fd7e14; color: #fff; }
+  &.refunded { background: #6f42c1; color: #fff; }
+}
+
+// ============================================================================
+// Dashboard Command Center Cards (original ArcticAdmin clean blue/white styling)
+// ============================================================================
+.cr-dash-toolbar {
+  background: #ffffff;
+  border: 1px solid #e4eaec;
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  box-shadow: $box-shadow;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+
+  form.cr-date-form {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 10px;
+    margin: 0;
   }
-  &.confirmed {
-    background: $status-tag-confirmed-color;
-    color: #fff;
+
+  .cr-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #76838f;
+    }
+
+    input[type="date"] {
+      min-height: 34px;
+      padding: 5px 10px;
+      border: 1px solid #d7dfe3;
+      border-radius: 6px;
+      color: $text-color-important;
+      background: #ffffff;
+
+      &:focus {
+        outline: none;
+        border-color: $primary-color;
+        box-shadow: 0 0 0 3px rgba(75, 172, 254, 0.18);
+      }
+    }
   }
-  &.processing {
-    background: $status-tag-processing-color;
-    color: #fff;
+
+  .cr-toolbar-actions {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+
+    input[type="submit"] {
+      width: auto !important;
+      min-height: 34px;
+      padding: 7px 14px;
+    }
   }
-  &.shipped {
-    background: $status-tag-shipped-color;
-    color: #fff;
+}
+
+.cr-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 12px;
+
+  @media screen and (min-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  &.out_for_delivery {
-    background: $status-tag-outdelivery-color;
-    color: #fff;
+
+  @media screen and (min-width: 1100px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  &.delivered {
-    background: $status-tag-delivered-color;
-    color: #fff;
+
+  &.cr-kpi-grid--5 {
+    @media screen and (min-width: 1100px) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
   }
-  &.cancelled {
-    background: $status-tag-cancelled-color;
-    color: #fff;
+}
+
+.cr-kpi-card {
+  background: #f9fbfc;
+  border: 1px solid #e4eaec;
+  border-left: 4px solid $primary-color;
+  border-radius: 8px;
+  padding: 14px 16px;
+  transition: box-shadow 0.16s ease, transform 0.16s ease;
+
+  &:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    transform: translateY(-1px);
   }
-  &.returned {
-    background: $status-tag-returned-color;
-    color: #fff;
+
+  &.cr-accent-green { border-left-color: #2e7d32; }
+  &.cr-accent-blue { border-left-color: #1976d2; }
+  &.cr-accent-amber { border-left-color: #ed6c02; }
+  &.cr-accent-espresso { border-left-color: #526069; }
+  &.cr-accent-red { border-left-color: #dc4747; }
+
+  .cr-kpi-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #76838f;
+    margin: 0 0 5px 0;
   }
-  &.refunded {
-    background: $status-tag-refunded-color;
-    color: #fff;
+
+  .cr-kpi-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: $black;
+    line-height: 1.25;
+    margin: 0 0 4px 0;
+  }
+
+  .cr-kpi-meta {
+    font-size: 12px;
+    color: #76838f;
+    margin: 0;
+    line-height: 1.4;
+  }
+}
+
+.cr-alert-banner {
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-left: 4px solid #f59e0b;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #78350f;
+}
+
+.cr-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e4eaec;
+
+  a.button {
+    white-space: nowrap;
+  }
+}
+
+.cr-two-col {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+
+  @media screen and (min-width: 1024px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .panel {
+    margin-bottom: 0;
   }
 }

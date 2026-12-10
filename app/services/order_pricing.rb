@@ -5,9 +5,8 @@
 #   coupon and automatic discounts are allocated to lines BEFORE tax is calculated.
 # * For tax-inclusive prices the GST is extracted from the discounted price; for
 #   tax-exclusive prices GST is added on top of the discounted price.
-# * The delivery charge is part of a composite supply and is taxed at the rate of the
-#   principal supply (the highest item rate). The fee shown to the customer is treated
-#   as GST-inclusive, so the customer pays exactly the advertised fee.
+# * The delivery charge stays as configured (e.g. Rs. 199) and GST at the highest item rate is
+#   applied on top of it as part of the taxable total.
 # * Intra-state (seller state == place of supply) => CGST + SGST, otherwise IGST.
 class OrderPricing
   Line = Struct.new(
@@ -88,7 +87,7 @@ class OrderPricing
   end
 
   def total
-    (sum(:paid_amount) + shipping[:fee]).round(2)
+    (sum(:paid_amount) + shipping[:taxable_value] + shipping[:tax_amount]).round(2)
   end
 
   def line_for(item)
@@ -132,7 +131,7 @@ class OrderPricing
       shipping_amount: shipping[:fee].to_f,
       shipping_tax_amount: shipping[:tax_amount].to_f,
       free_shipping_threshold: settings.free_shipping_threshold.to_f,
-      amount_to_free_shipping: [settings.free_shipping_threshold.to_d - subtotal, 0.to_d].max.to_f,
+      amount_to_free_shipping: [ settings.free_shipping_threshold.to_d - subtotal, 0.to_d ].max.to_f,
       total_amount: total.to_f,
       offer_code: offer&.code
     }
@@ -206,7 +205,7 @@ class OrderPricing
     eligible_items = best.eligible_items_for(cart_like_items)
     eligible = @lines.select { |l| eligible_items.any? { |i| i.equal?(l.item) } }
     remaining = eligible.sum(0.to_d) { |l| l.gross - l.coupon_discount }
-    allocate!([best_amount, remaining].min, eligible, :auto_discount)
+    allocate!([ best_amount, remaining ].min, eligible, :auto_discount)
   end
 
   # Spread an amount across lines in proportion to what is still payable on each line;
@@ -215,11 +214,11 @@ class OrderPricing
     amount = amount.to_d.round(2)
     return if amount <= 0 || lines.empty?
 
-    bases = lines.map { |l| [l.gross - l.coupon_discount - l.auto_discount, 0.to_d].max }
+    bases = lines.map { |l| [ l.gross - l.coupon_discount - l.auto_discount, 0.to_d ].max }
     base_total = bases.sum
     return if base_total <= 0
 
-    amount = [amount, base_total].min
+    amount = [ amount, base_total ].min
     shares = bases.map { |b| (amount * b / base_total).round(2) }
     diff = amount - shares.sum
     shares[bases.index(bases.max)] += diff
@@ -230,7 +229,7 @@ class OrderPricing
   end
 
   def apply_tax!(line)
-    net = [line.gross - line.discount, 0.to_d].max
+    net = [ line.gross - line.discount, 0.to_d ].max
     rate = line.tax_rate
     if rate <= 0
       line.taxable_value = net
@@ -259,13 +258,13 @@ class OrderPricing
   end
 
   def calculate_shipping
-    fee = @shipping_fee_override.nil? ? shipping_fee : @shipping_fee_override.to_d
+    fee = (@shipping_fee_override.nil? ? shipping_fee : @shipping_fee_override.to_d).round(2)
     rate = @lines.map(&:tax_rate).max.to_d
-    taxable = rate.positive? ? (fee / (1 + rate / 100)).round(2) : fee
-    tax = (fee - taxable).round(2)
+    taxable = fee
+    tax = rate.positive? ? (taxable * rate / 100).round(2) : 0.to_d
     holder = Struct.new(:cgst_amount, :sgst_amount, :igst_amount).new
     split_tax!(holder, tax)
-    { fee: fee.round(2), taxable_value: taxable, tax_amount: tax, tax_rate: rate,
+    { fee: fee, taxable_value: taxable, tax_amount: tax, tax_rate: rate,
       cgst_amount: holder.cgst_amount, sgst_amount: holder.sgst_amount, igst_amount: holder.igst_amount }
   end
 

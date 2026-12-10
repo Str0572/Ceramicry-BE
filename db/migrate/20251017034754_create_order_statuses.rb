@@ -13,8 +13,8 @@ class CreateOrderStatuses < ActiveRecord::Migration[8.0]
       t.timestamps
     end
 
-    add_index :order_statuses, [:order_id, :created_at]
+    add_index :order_statuses, [ :order_id, :created_at ]
     add_index :order_statuses, :status
-    add_index :order_statuses, [:created_by_type, :created_by_id], name: "index_order_statuses_on_created_by"
+    add_index :order_statuses, [ :created_by_type, :created_by_id ], name: "index_order_statuses_on_created_by"
   end
 end

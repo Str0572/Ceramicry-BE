@@ -32,13 +32,13 @@ class Variant < ApplicationRecord
   after_commit -> { Rails.cache.write("catalog/version", Time.current.to_f) }
 
   def available_quantity
-    [stock_quantity.to_i - reserved_quantity.to_i, 0].max
+    [ stock_quantity.to_i - reserved_quantity.to_i, 0 ].max
   end
 
   def stock_status
     avail = available_quantity
     return "out_of_stock" if avail <= 0
-    return "critical_stock" if avail <= [low_stock_threshold / 2, 1].max
+    return "critical_stock" if avail <= [ low_stock_threshold / 2, 1 ].max
     return "low_stock" if avail <= low_stock_threshold
 
     "in_stock"

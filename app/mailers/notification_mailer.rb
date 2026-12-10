@@ -25,13 +25,37 @@ class NotificationMailer < ApplicationMailer
   def order_created(user, order)
     @user = user
     @order = order
+    @frontend_url = frontend_url
     mail(to: @user.email, subject: "Your Order ##{@order.order_number} has been placed!")
+  end
+
+  def payment_confirmed(user, order, payment_ref = nil)
+    @user = user
+    @order = order
+    @payment_ref = payment_ref
+    @frontend_url = frontend_url
+    mail(to: @user.email, subject: "Payment Confirmed for Order ##{@order.order_number}")
   end
 
   def order_status_updated(user, order, status)
     @user = user
     @order = order
     @status = status
+    @shipment = order.shiprocket_shipment
+    @frontend_url = frontend_url
+
+    if @status.to_s == "shipped" && @order.invoice_number.present?
+      begin
+        pdf = InvoicePdfService.generate_invoice_pdf(@order)
+        attachments["invoice-#{@order.invoice_number.tr('/', '-')}.pdf"] = {
+          mime_type: "application/pdf",
+          content: pdf
+        }
+      rescue => e
+        Rails.logger.warn("[NotificationMailer] Could not attach invoice PDF for #{@order.order_number}: #{e.message}")
+      end
+    end
+
     mail(to: @user.email, subject: "Order ##{@order.order_number} is now #{status.humanize}")
   end
 
@@ -55,6 +79,7 @@ class NotificationMailer < ApplicationMailer
     @title = title
     @message = message
     @action_url = action_url
+    @frontend_url = frontend_url
     mail(to: email, subject: title)
   end
 

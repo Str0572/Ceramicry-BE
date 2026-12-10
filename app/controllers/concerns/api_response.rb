@@ -34,7 +34,7 @@ module ApiResponse
     errors = record.errors.map do |err|
       { code: "validation_failed", field: err.attribute.to_s == "base" ? nil : err.attribute.to_s, message: err.full_message }.compact
     end
-    render json: { success: false, errors: errors.presence || [{ code: "validation_failed", message: "Invalid data" }] }, status: status
+    render json: { success: false, errors: errors.presence || [ { code: "validation_failed", message: "Invalid data" } ] }, status: status
   end
 
   def pagination_meta(scope)
@@ -49,7 +49,7 @@ module ApiResponse
   end
 
   def per_page_param(default = 10, max = 50)
-    [[params.fetch(:per_page, default).to_i, 1].max, max].min
+    [ [ params.fetch(:per_page, default).to_i, 1 ].max, max ].min
   end
 
   def serialize_payload(data)
@@ -66,11 +66,11 @@ module ApiResponse
       case err
       when Hash
         h = err.symbolize_keys
-        [{ code: (h[:code] || code).to_s, message: h[:message].to_s, field: h[:field] }.compact]
+        [ { code: (h[:code] || code).to_s, message: h[:message].to_s, field: h[:field] }.compact ]
       when ActiveModel::Errors
         err.map { |e| { code: "validation_failed", field: e.attribute.to_s, message: e.full_message } }
       else
-        [{ code: code.to_s, message: err.to_s, field: field }.compact]
+        [ { code: code.to_s, message: err.to_s, field: field }.compact ]
       end
     end
   end

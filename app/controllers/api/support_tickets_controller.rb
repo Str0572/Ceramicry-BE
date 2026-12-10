@@ -1,6 +1,6 @@
 module Api
   class SupportTicketsController < ApplicationController
-    before_action :set_ticket, only: [:show, :reply, :reopen]
+    before_action :set_ticket, only: [ :show, :reply, :reopen ]
 
     def index
       tickets = current_user.support_tickets

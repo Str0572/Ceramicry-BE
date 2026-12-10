@@ -9,6 +9,6 @@ class CreateOfferUsages < ActiveRecord::Migration[8.0]
       t.timestamps
     end
 
-    add_index :offer_usages, [:account_id, :offer_id]
+    add_index :offer_usages, [ :account_id, :offer_id ]
   end
 end

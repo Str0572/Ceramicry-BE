@@ -10,7 +10,7 @@ gem "puma", ">= 5.0"
 # gem "jbuilder"
 
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
-gem 'bcrypt', '~> 3.1.18'
+gem "bcrypt", "~> 3.1.18"
 
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem "tzinfo-data", platforms: %i[ windows jruby ]
@@ -44,30 +44,30 @@ group :development, :test do
   gem "rubocop-rails-omakase", require: false
 end
 
-gem 'active_model_serializers'
-gem 'jwt'
-gem 'activeadmin'
-gem 'devise'
-gem 'sass-rails'
-gem 'sprockets'
-gem 'arctic_admin'
-gem 'dotenv-rails', groups: [:development, :test]
-gem 'kaminari'
-gem 'activeadmin_addons'
+gem "active_model_serializers"
+gem "jwt"
+gem "activeadmin"
+gem "devise"
+gem "sass-rails"
+gem "sprockets"
+gem "arctic_admin"
+gem "dotenv-rails", groups: [ :development, :test ]
+gem "kaminari"
+gem "activeadmin_addons"
 gem "chartkick"
-gem 'groupdate'
-gem 'roo'
-gem 'roo-xls'
-gem 'httparty'
+gem "groupdate"
+gem "roo"
+gem "roo-xls"
+gem "httparty"
 # gem 'delhivery'
-gem 'acts_as_paranoid'
-gem 'cloudinary'
-gem 'rack-attack'
-gem 'solid_cache'
-gem 'solid_queue'
-gem 'prawn', '~> 2.4'
-gem 'prawn-table', '~> 0.2.2'
-gem 'matrix'
+gem "acts_as_paranoid"
+gem "cloudinary"
+gem "rack-attack"
+gem "solid_cache"
+gem "solid_queue"
+gem "prawn", "~> 2.4"
+gem "prawn-table", "~> 0.2.2"
+gem "matrix"
 
 # Error tracking (active only when SENTRY_DSN is set)
 gem "sentry-ruby"

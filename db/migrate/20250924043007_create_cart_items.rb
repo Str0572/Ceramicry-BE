@@ -10,7 +10,7 @@ class CreateCartItems < ActiveRecord::Migration[8.0]
       t.timestamps
     end
 
-    add_index :cart_items, [:cart_id, :product_id, :variant_id], unique: true, name: "index_cart_items_uniqueness"
+    add_index :cart_items, [ :cart_id, :product_id, :variant_id ], unique: true, name: "index_cart_items_uniqueness"
     add_check_constraint :cart_items, "qty > 0", name: "check_cart_items_qty_positive"
   end
 end

@@ -92,7 +92,7 @@ class ShiprocketService
         "status_code" => 1,
         "message" => "Mock order created successfully"
       }
-      return [fake_response, fake_response]
+      return [ fake_response, fake_response ]
     end
 
     data = perform_request(
@@ -103,7 +103,7 @@ class ShiprocketService
       order: order,
       timeout: 30
     )
-    [data, data]
+    [ data, data ]
   end
 
   def assign_courier(shipment_id, courier_id: nil, order: nil, shiprocket_shipment: nil)
@@ -352,7 +352,7 @@ class ShiprocketService
     query = {
       pickup_postcode: pickup_pincode.to_s,
       delivery_postcode: delivery_pincode.to_s,
-      weight: [weight.to_f, 0.5].max,
+      weight: [ weight.to_f, 0.5 ].max,
       cod: cod ? 1 : 0
     }
     query[:order_id] = order_id.to_i if order_id.present?
@@ -386,17 +386,17 @@ class ShiprocketService
         city: c["city"],
         state: c["state"]
       }
-    end.sort_by { |c| [c[:estimated_delivery_days] || 99, c[:rate] || 99_999] }
+    end.sort_by { |c| [ c[:estimated_delivery_days] || 99, c[:rate] || 99_999 ] }
 
     best = couriers.first
-    est_days = [best[:estimated_delivery_days].to_i, 1].max
+    est_days = [ best[:estimated_delivery_days].to_i, 1 ].max
     {
       available: true,
       courier_company_id: best[:courier_company_id],
       courier_name: best[:courier_name],
       rate: best[:rate],
       cod_available: best[:cod_available],
-      min_days: [est_days - 1, 1].max,
+      min_days: [ est_days - 1, 1 ].max,
       max_days: est_days + 1,
       etd: best[:etd],
       city: best[:city],
@@ -574,10 +574,10 @@ class ShiprocketService
       shipping_charges: order.shipping_amount.to_f,
       total_discount: 0,
       sub_total: items.sum { |item| per_unit_paid(item) * item.active_quantity }.round(2).to_f,
-      length: [max_length, 0.5].max,
-      breadth: [max_breadth, 0.5].max,
-      height: [total_height, 0.5].max,
-      weight: [total_weight, 0.1].max
+      length: [ max_length, 0.5 ].max,
+      breadth: [ max_breadth, 0.5 ].max,
+      height: [ total_height, 0.5 ].max,
+      weight: [ total_weight, 0.1 ].max
     }
   end
 

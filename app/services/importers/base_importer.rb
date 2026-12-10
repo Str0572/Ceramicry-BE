@@ -1,4 +1,4 @@
-require 'csv'
+require "csv"
 
 module Importers
   class BaseImporter
@@ -67,7 +67,7 @@ module Importers
     end
 
     def xlsx?(uploaded_file)
-      File.extname(uploaded_file.original_filename).downcase.in?([".xlsx", ".xls"]) rescue false
+      File.extname(uploaded_file.original_filename).downcase.in?([ ".xlsx", ".xls" ]) rescue false
     end
 
     def import_row(_row)
@@ -75,5 +75,3 @@ module Importers
     end
   end
 end
-
-

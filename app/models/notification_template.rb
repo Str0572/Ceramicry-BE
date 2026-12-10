@@ -10,6 +10,6 @@ class NotificationTemplate < ApplicationRecord
       rendered_title.gsub!(token, v.to_s)
       rendered_body.gsub!(token, v.to_s)
     end
-    [rendered_title, rendered_body]
+    [ rendered_title, rendered_body ]
   end
 end

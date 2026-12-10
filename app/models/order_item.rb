@@ -10,18 +10,18 @@ class OrderItem < ApplicationRecord
   validates :quantity, presence: true, numericality: { only_integer: true, greater_than: 0 }
   validates :cancelled_quantity, :returned_quantity, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :unit_price, :total_price, presence: true, numericality: { greater_than_or_equal_to: 0 }
-  validates :product_id, uniqueness: { scope: [:order_id, :variant_id], message: "already exists in this order" }
+  validates :product_id, uniqueness: { scope: [ :order_id, :variant_id ], message: "already exists in this order" }
   validates :status, inclusion: { in: STATUSES }
 
   before_validation :set_product_details
   before_validation :calculate_total_price
 
   def active_quantity
-    [quantity.to_i - cancelled_quantity.to_i, 0].max
+    [ quantity.to_i - cancelled_quantity.to_i, 0 ].max
   end
 
   def returnable_quantity
-    [active_quantity - returned_quantity.to_i, 0].max
+    [ active_quantity - returned_quantity.to_i, 0 ].max
   end
 
   def product_name_with_variant

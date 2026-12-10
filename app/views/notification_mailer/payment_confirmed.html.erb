@@ -1,0 +1,19 @@
+<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #FAF6F0; color: #4E3122; border-radius: 10px;">
+  <h2 style="margin-bottom: 10px; color: #4E3122;">Payment Confirmed</h2>
+  <p>Hello <%= @user.full_name.presence || @user.email %>,</p>
+  <p>We have received your payment of <strong>₹<%= @order.total_amount %></strong> for Order <strong>#<%= @order.order_number %></strong>.</p>
+  <ul style="line-height: 1.8; background: #ffffff; padding: 14px 20px 14px 32px; border-radius: 8px; border: 1px solid #E3C79B;">
+    <li>Order Number: <strong>#<%= @order.order_number %></strong></li>
+    <li>Amount Paid: <strong>₹<%= @order.total_amount %></strong></li>
+    <% if @payment_ref.present? %>
+      <li>Payment Reference: <strong><%= @payment_ref %></strong></li>
+    <% end %>
+    <li>Status: <%= @order.status.humanize %></li>
+  </ul>
+  <p style="margin-top: 18px;">
+    <a href="<%= "#{@frontend_url}/orders/#{@order.order_number}" %>" style="display: inline-block; padding: 10px 20px; background: #A9512A; color: #FAF6F0; text-decoration: none; border-radius: 999px; font-weight: bold;">
+      View Order &amp; Receipt
+    </a>
+  </p>
+  <p style="margin-top: 24px; font-size: 13px; color: #6B4D3B;">Warm regards,<br>Team Ceramicry</p>
+</div>

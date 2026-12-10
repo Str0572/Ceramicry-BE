@@ -1,16 +1,26 @@
 module Api
   class OrdersController < ApplicationController
-    skip_before_action :authenticate_request, only: [:cashfree_return]
-    before_action :set_order, only: [:show, :cancel, :cancel_items, :request_return, :track, :add_notes, :retry_payment, :reorder, :invoice]
+    skip_before_action :authenticate_request, only: [ :cashfree_return ]
+    before_action :set_order, only: [ :show, :cancel, :cancel_items, :request_return, :track, :add_notes, :retry_payment, :reorder, :invoice ]
 
     UNPAID_ONLINE_STATUSES = %w[pending pending_payment payment_failed].freeze
 
+    STATUS_GROUPS = {
+      "active" => %w[pending pending_payment confirmed processing packed ready_to_ship shipped in_transit out_for_delivery delivery_failed ndr_pending],
+      "delivered" => %w[delivered],
+      "returns" => %w[return_requested return_approved return_rejected returned refund_pending refunded rto_initiated rto_in_transit rto_delivered],
+      "cancelled" => %w[cancelled payment_failed]
+    }.freeze
+
     def index
       orders = current_user.orders
+      if (group = STATUS_GROUPS[params[:status_group].to_s])
+        orders = orders.where(status: group & Order.statuses.keys)
+      end
       orders = orders.where(payment_method: "online_payment", status: UNPAID_ONLINE_STATUSES, payment_status: %w[pending failed]) if params[:awaiting_payment].present?
       orders = orders
                            .includes(:shipping_address, :shiprocket_shipment, :inventory_reservations,
-                                     order_items: [{ variant: { product_images_attachments: :blob } }, :product])
+                                     order_items: [ { variant: { product_images_attachments: :blob } }, :product ])
                            .recent
                            .page(params[:page])
                            .per(per_page_param(10, 50))
@@ -284,7 +294,7 @@ module Api
       [
         :shipping_address, :billing_address, :shiprocket_shipment, :shipments, :refunds, :credit_notes,
         :return_requests, :inventory_reservations,
-        { order_items: [:product, { variant: { product_images_attachments: :blob } }] },
+        { order_items: [ :product, { variant: { product_images_attachments: :blob } } ] },
         { order_statuses: :created_by },
         { proof_of_delivery_attachment: :blob }
       ]

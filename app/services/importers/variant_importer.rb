@@ -12,7 +12,7 @@ module Importers
       discount_percentage = row["discount_percentage"].to_s.strip
       stock_quantity = row["stock_quantity"].to_s.strip
 
-      raise "product_sku, sku, price, stock_quantity required" if [product_sku, sku, price, stock_quantity].any?(&:blank?)
+      raise "product_sku, sku, price, stock_quantity required" if [ product_sku, sku, price, stock_quantity ].any?(&:blank?)
 
       product = Product.find_by!(sku: product_sku)
       variant = Variant.find_or_initialize_by(sku: sku)
@@ -33,5 +33,3 @@ module Importers
     end
   end
 end
-
-

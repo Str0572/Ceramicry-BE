@@ -42,16 +42,16 @@ ActiveAdmin.register OrderStatus do
 
   form do |f|
     f.inputs "Order Status Details" do
-      f.input :order, as: :select, collection: Order.all.map { |o| [o.order_number, o.id] }
-      f.input :status, as: :select, collection: Order.statuses.keys.map { |s| [s.humanize, s] }
+      f.input :order, as: :select, collection: Order.all.map { |o| [ o.order_number, o.id ] }
+      f.input :status, as: :select, collection: Order.statuses.keys.map { |s| [ s.humanize, s ] }
       f.input :notes, as: :text
-      f.input :created_by, as: :select, collection: Account.all.map { |a| [a.full_name, a.id] }
+      f.input :created_by, as: :select, collection: Account.all.map { |a| [ a.full_name, a.id ] }
     end
     f.actions
   end
 
-  filter :order, as: :select, collection: -> { Order.all.map { |o| [o.order_number, o.id] } }
-  filter :status, as: :select, collection: -> { OrderStatus.statuses.keys.map { |s| [s.humanize, s] } }
+  filter :order, as: :select, collection: -> { Order.all.map { |o| [ o.order_number, o.id ] } }
+  filter :status, as: :select, collection: -> { OrderStatus.statuses.keys.map { |s| [ s.humanize, s ] } }
   filter :notes
   filter :created_by_type, as: :select, collection: %w[AdminUser Account]
   filter :created_at

@@ -37,25 +37,25 @@ Rails.application.routes.draw do
       delete "profile", to: "accounts#destroy_profile"
       get "account/export_data", to: "accounts#export_data"
       post "account/request_deletion", to: "accounts#request_deletion"
-      resources :addresses, only: [:index, :show, :create, :update, :destroy]
+      resources :addresses, only: [ :index, :show, :create, :update, :destroy ]
 
-      resources :offers, only: [:index], param: :code do
+      resources :offers, only: [ :index ], param: :code do
         get :available, on: :collection
         post :apply, on: :member
       end
 
-      resources :products, only: [:index, :show] do
+      resources :products, only: [ :index, :show ] do
         collection do
           get :similar_product
           get :suggestions
           get :facets
         end
-        resources :variants, only: [:index, :show]
-        resources :reviews, only: [:index, :create]
+        resources :variants, only: [ :index, :show ]
+        resources :reviews, only: [ :index, :create ]
       end
 
-      resources :categories, param: :slug, only: [:index, :show] do
-        resources :subcategories, param: :slug, only: [:index, :show]
+      resources :categories, param: :slug, only: [ :index, :show ] do
+        resources :subcategories, param: :slug, only: [ :index, :show ]
       end
       get "all_subcategory", to: "subcategories#all_subcategory"
 
@@ -67,14 +67,14 @@ Rails.application.routes.draw do
       get "serviceability/check", to: "serviceability#check"
 
       get "support/metadata", to: "support_tickets#metadata"
-      resources :support_tickets, path: "support/tickets", param: :ticket_number, only: [:index, :show, :create] do
+      resources :support_tickets, path: "support/tickets", param: :ticket_number, only: [ :index, :show, :create ] do
         member do
           post :reply
           post :reopen
         end
       end
 
-      resources :notifications, only: [:index, :destroy] do
+      resources :notifications, only: [ :index, :destroy ] do
         member do
           patch :read, to: "notifications#mark_read"
         end
@@ -85,7 +85,7 @@ Rails.application.routes.draw do
         end
       end
 
-      resources :returns, only: [:index, :show, :create], param: :return_number do
+      resources :returns, only: [ :index, :show, :create ], param: :return_number do
         member do
           get :credit_note
         end
@@ -105,7 +105,7 @@ Rails.application.routes.draw do
       post "cart/coupon", to: "carts#apply_coupon"
       delete "cart/coupon", to: "carts#remove_coupon"
 
-      resources :orders, only: [:index, :show], param: :order_number do
+      resources :orders, only: [ :index, :show ], param: :order_number do
         collection do
           post :checkout
           post :order_review

@@ -11,7 +11,7 @@ class CreateMarketingSecurityAndComplianceTables < ActiveRecord::Migration[8.0]
       t.timestamps
     end
     add_index :refresh_tokens, :token_digest, unique: true
-    add_index :refresh_tokens, [:tokenable_type, :tokenable_id, :revoked_at], name: "index_refresh_tokens_on_owner_and_revoked"
+    add_index :refresh_tokens, [ :tokenable_type, :tokenable_id, :revoked_at ], name: "index_refresh_tokens_on_owner_and_revoked"
     add_index :refresh_tokens, :expires_at
 
     create_table :automatic_discounts do |t|
@@ -30,7 +30,7 @@ class CreateMarketingSecurityAndComplianceTables < ActiveRecord::Migration[8.0]
       t.integer :priority, default: 1, null: false
       t.timestamps
     end
-    add_index :automatic_discounts, [:active, :starts_at, :ends_at]
+    add_index :automatic_discounts, [ :active, :starts_at, :ends_at ]
 
     create_table :marketing_campaigns do |t|
       t.string :title, null: false
@@ -51,7 +51,7 @@ class CreateMarketingSecurityAndComplianceTables < ActiveRecord::Migration[8.0]
       t.timestamps
     end
     add_index :marketing_campaigns, :slug, unique: true
-    add_index :marketing_campaigns, [:active, :starts_at, :ends_at]
+    add_index :marketing_campaigns, [ :active, :starts_at, :ends_at ]
 
     create_table :abandoned_cart_events do |t|
       t.references :cart, null: false, foreign_key: true
@@ -67,7 +67,7 @@ class CreateMarketingSecurityAndComplianceTables < ActiveRecord::Migration[8.0]
       t.timestamps
     end
     add_index :abandoned_cart_events, :recovery_token, unique: true
-    add_index :abandoned_cart_events, [:account_id, :status]
+    add_index :abandoned_cart_events, [ :account_id, :status ]
 
     create_table :admin_login_histories do |t|
       t.references :admin_user, foreign_key: true
@@ -80,7 +80,7 @@ class CreateMarketingSecurityAndComplianceTables < ActiveRecord::Migration[8.0]
       t.datetime :logged_in_at, null: false
       t.timestamps
     end
-    add_index :admin_login_histories, [:admin_user_id, :logged_in_at]
+    add_index :admin_login_histories, [ :admin_user_id, :logged_in_at ]
     add_index :admin_login_histories, :suspicious
 
     create_table :audit_logs do |t|
@@ -96,8 +96,8 @@ class CreateMarketingSecurityAndComplianceTables < ActiveRecord::Migration[8.0]
       t.string :request_id
       t.datetime :created_at, null: false
     end
-    add_index :audit_logs, [:resource_type, :resource_id]
-    add_index :audit_logs, [:actor_type, :actor_id]
+    add_index :audit_logs, [ :resource_type, :resource_id ]
+    add_index :audit_logs, [ :actor_type, :actor_id ]
     add_index :audit_logs, :created_at
   end
 end

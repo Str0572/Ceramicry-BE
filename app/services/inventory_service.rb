@@ -66,9 +66,9 @@ class InventoryService
         next unless variant
 
         qty = if item.respond_to?(:qty) then item.qty.to_i
-              elsif item.respond_to?(:active_quantity) then item.active_quantity.to_i
-              else item.quantity.to_i
-              end
+        elsif item.respond_to?(:active_quantity) then item.active_quantity.to_i
+        else item.quantity.to_i
+        end
         next if qty <= 0
         next if StockMovement.exists?(order_id: order.id, variant_id: variant.id, movement_type: "order_deduction")
 
@@ -113,7 +113,7 @@ class InventoryService
         movements = StockMovement.where(order_id: order.id, variant_id: variant.id)
         deducted = -movements.where(movement_type: "order_deduction").sum(:quantity_change)
         restored = movements.where(movement_type: %w[cancellation_restoration return_restock]).sum(:quantity_change)
-        restore_qty = [qty, deducted - restored].min
+        restore_qty = [ qty, deducted - restored ].min
         next if restore_qty <= 0
         prev_stock = variant.stock_quantity
         new_stock = prev_stock + restore_qty

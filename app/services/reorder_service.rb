@@ -50,7 +50,7 @@ class ReorderService
         desired_qty = oi.quantity
         existing_cart_item = cart.cart_items.find_by(product_id: product.id, variant_id: variant.id)
         existing_qty = existing_cart_item&.qty.to_i
-        max_addable = [avail - existing_qty, 0].max
+        max_addable = [ avail - existing_qty, 0 ].max
 
         if max_addable <= 0
           unavailable_items << {
@@ -62,7 +62,7 @@ class ReorderService
           next
         end
 
-        qty_to_add = [desired_qty, max_addable].min
+        qty_to_add = [ desired_qty, max_addable ].min
         new_qty = existing_qty + qty_to_add
         current_price = variant.price.to_d
 

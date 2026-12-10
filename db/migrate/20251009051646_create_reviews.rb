@@ -12,6 +12,6 @@ class CreateReviews < ActiveRecord::Migration[8.0]
       t.timestamps
     end
 
-    add_index :reviews, [:account_id, :product_id], unique: true
+    add_index :reviews, [ :account_id, :product_id ], unique: true
   end
 end

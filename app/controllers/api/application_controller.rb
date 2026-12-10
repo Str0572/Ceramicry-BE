@@ -38,27 +38,27 @@ module Api
 
     def resolve_user_from_token(raise_on_expired:)
       token = bearer_token
-      return [nil, { code: "auth_required", message: "Authentication required" }] if token.blank?
+      return [ nil, { code: "auth_required", message: "Authentication required" } ] if token.blank?
 
       decoded = JwtToken.decode(token)
       unless decoded[:role] == "customer" && decoded[:user_id].present? && decoded.key?(:tv)
-        return [nil, { code: "invalid_token", message: "Invalid token" }]
+        return [ nil, { code: "invalid_token", message: "Invalid token" } ]
       end
 
       user = Account.find_by(id: decoded[:user_id])
       unless user&.active_session_allowed?
-        return [nil, { code: "account_inactive", message: "Account not found or inactive" }]
+        return [ nil, { code: "account_inactive", message: "Account not found or inactive" } ]
       end
 
       if user.token_version != decoded[:tv].to_i
-        return [nil, { code: "session_revoked", message: "Session revoked. Please sign in again." }]
+        return [ nil, { code: "session_revoked", message: "Session revoked. Please sign in again." } ]
       end
 
-      [user, nil]
+      [ user, nil ]
     rescue JWT::ExpiredSignature
-      [nil, { code: "TOKEN_EXPIRED", message: "Token has expired" }]
+      [ nil, { code: "TOKEN_EXPIRED", message: "Token has expired" } ]
     rescue JWT::DecodeError
-      [nil, { code: "invalid_token", message: "Invalid token" }]
+      [ nil, { code: "invalid_token", message: "Invalid token" } ]
     end
 
     def current_user

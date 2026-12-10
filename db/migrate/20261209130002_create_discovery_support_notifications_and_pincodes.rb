@@ -7,8 +7,8 @@ class CreateDiscoverySupportNotificationsAndPincodes < ActiveRecord::Migration[8
       t.datetime :viewed_at, null: false
       t.timestamps
     end
-    add_index :recently_viewed_products, [:account_id, :product_id], unique: true, where: "account_id IS NOT NULL", name: "idx_recently_viewed_account_product"
-    add_index :recently_viewed_products, [:guest_token, :product_id], unique: true, where: "guest_token IS NOT NULL", name: "idx_recently_viewed_guest_product"
+    add_index :recently_viewed_products, [ :account_id, :product_id ], unique: true, where: "account_id IS NOT NULL", name: "idx_recently_viewed_account_product"
+    add_index :recently_viewed_products, [ :guest_token, :product_id ], unique: true, where: "guest_token IS NOT NULL", name: "idx_recently_viewed_guest_product"
     add_index :recently_viewed_products, :viewed_at
 
     create_table :recommendation_sections do |t|
@@ -52,8 +52,8 @@ class CreateDiscoverySupportNotificationsAndPincodes < ActiveRecord::Migration[8
       t.boolean :internal_note, default: false, null: false
       t.timestamps
     end
-    add_index :support_ticket_messages, [:sender_type, :sender_id]
-    add_index :support_ticket_messages, [:support_ticket_id, :created_at]
+    add_index :support_ticket_messages, [ :sender_type, :sender_id ]
+    add_index :support_ticket_messages, [ :support_ticket_id, :created_at ]
 
     create_table :notifications do |t|
       t.references :account, null: false, foreign_key: true
@@ -68,8 +68,8 @@ class CreateDiscoverySupportNotificationsAndPincodes < ActiveRecord::Migration[8
       t.string :idempotency_key
       t.timestamps
     end
-    add_index :notifications, [:account_id, :read_at, :created_at], name: "idx_notifications_account_read_created"
-    add_index :notifications, [:notifiable_type, :notifiable_id]
+    add_index :notifications, [ :account_id, :read_at, :created_at ], name: "idx_notifications_account_read_created"
+    add_index :notifications, [ :notifiable_type, :notifiable_id ]
     add_index :notifications, :idempotency_key, unique: true, where: "idempotency_key IS NOT NULL"
 
     create_table :notification_preferences do |t|
@@ -128,6 +128,6 @@ class CreateDiscoverySupportNotificationsAndPincodes < ActiveRecord::Migration[8
       t.timestamps
     end
     add_index :serviceable_pincodes, :pincode, unique: true
-    add_index :serviceable_pincodes, [:serviceable, :cod_available]
+    add_index :serviceable_pincodes, [ :serviceable, :cod_available ]
   end
 end

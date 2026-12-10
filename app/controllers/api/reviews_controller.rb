@@ -1,6 +1,6 @@
 module Api
   class ReviewsController < ApplicationController
-    skip_before_action :authenticate_request, only: [:index]
+    skip_before_action :authenticate_request, only: [ :index ]
     before_action :set_product
 
     DELIVERED_STATUSES = %w[delivered return_requested return_rejected].freeze
@@ -15,7 +15,7 @@ module Api
           summary: {
             average_rating: @product.rating_average.to_f,
             review_count: @product.reviews_count.to_i,
-            distribution: (1..5).to_h { |star| [star, distribution[star].to_i] }
+            distribution: (1..5).to_h { |star| [ star, distribution[star].to_i ] }
           }
         )
       )

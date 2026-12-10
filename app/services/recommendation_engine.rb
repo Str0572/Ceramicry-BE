@@ -1,6 +1,5 @@
 class RecommendationEngine
   def self.home_sections(account: nil, guest_token: nil)
-
     RecommendationSection.for_home.map do |section|
       products = fetch_for_type(
         type: section.key,
@@ -23,7 +22,7 @@ class RecommendationEngine
     section = RecommendationSection.find_by(key: type.to_s)
     return [] if section && !section.enabled?
 
-    effective_limit = [limit.to_i.positive? ? limit.to_i : (section&.display_limit || 8), 24].min
+    effective_limit = [ limit.to_i.positive? ? limit.to_i : (section&.display_limit || 8), 24 ].min
     fetch_for_type(
       type: type.to_s,
       product: product,
@@ -40,12 +39,12 @@ class RecommendationEngine
 
     ids = if personalized_type?(type)
             compute_product_ids(type: type, product: product, limit: limit, account: account, guest_token: guest_token, exclude_id: exclude_id)
-          else
+    else
             cache_key = "recs/v1/#{type}/#{exclude_id || 'all'}/#{limit}"
             Rails.cache.fetch(cache_key, expires_in: 10.minutes) do
               compute_product_ids(type: type, product: product, limit: limit, account: nil, guest_token: nil, exclude_id: exclude_id)
             end
-          end
+    end
 
     combined_ids = (manual_ids + ids).uniq
     combined_ids.delete(exclude_id) if exclude_id
@@ -155,11 +154,11 @@ class RecommendationEngine
     when "recently_viewed"
       history_scope = if account
                         RecentlyViewedProduct.where(account_id: account.id)
-                      elsif guest_token.present?
+      elsif guest_token.present?
                         RecentlyViewedProduct.where(guest_token: guest_token.to_s)
-                      else
+      else
                         RecentlyViewedProduct.none
-                      end
+      end
       viewed_product_ids = history_scope.recent_first.limit(10).pluck(:product_id)
       if viewed_product_ids.any?
         cat_ids = Product.joins(:subcategory).where(id: viewed_product_ids).pluck("subcategories.category_id").uniq

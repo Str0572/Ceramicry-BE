@@ -6,7 +6,7 @@ module Api
     STATIC_PATHS = %w[/ /product /about /contact /faq /shipping-return /privacy-policy /terms-conditions /cookies-policy].freeze
 
     def sitemap
-      xml = Rails.cache.fetch(["feeds/sitemap", catalog_version], expires_in: 1.hour) do
+      xml = Rails.cache.fetch([ "feeds/sitemap", catalog_version ], expires_in: 1.hour) do
         Nokogiri::XML::Builder.new(encoding: "UTF-8") do |x|
           x.urlset(xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9") do
             STATIC_PATHS.each { |path| url_node(x, path, nil, path == "/" ? "1.0" : "0.5") }
@@ -24,7 +24,7 @@ module Api
     end
 
     def google_merchant
-      xml = Rails.cache.fetch(["feeds/google_merchant", catalog_version], expires_in: 1.hour) do
+      xml = Rails.cache.fetch([ "feeds/google_merchant", catalog_version ], expires_in: 1.hour) do
         settings = BusinessSetting.current
         Nokogiri::XML::Builder.new(encoding: "UTF-8") do |x|
           x.rss(version: "2.0", "xmlns:g" => "http://base.google.com/ns/1.0") do
@@ -69,7 +69,7 @@ module Api
       x.item do
         x["g"].id variant.sku
         x["g"].item_group_id product.sku
-        x.title [product.name, variant.size, variant.color].compact_blank.join(" - ").truncate(150)
+        x.title [ product.name, variant.size, variant.color ].compact_blank.join(" - ").truncate(150)
         x.description ActionController::Base.helpers.strip_tags(product.description.to_s).squish.truncate(5000).presence || product.name
         x.link "#{site_url}/product/#{product.slug}"
         x["g"].image_link ImageUrl.for(image, width: 1200)
@@ -77,7 +77,7 @@ module Api
         x["g"].price format("%.2f INR", price)
         x["g"].brand product.brand.presence || settings.business_name
         x["g"].condition "new"
-        x["g"].product_type [product.subcategory&.category&.name, product.subcategory&.name].compact.join(" > ")
+        x["g"].product_type [ product.subcategory&.category&.name, product.subcategory&.name ].compact.join(" > ")
         x["g"].identifier_exists "no"
         x["g"].color variant.color if variant.color.present?
         x["g"].size variant.size if variant.size.present?

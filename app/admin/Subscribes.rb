@@ -1,7 +1,6 @@
 ActiveAdmin.register Subscribe do
-
   actions :show, :index, :destroy
-  
+
   index do
     selectable_column
     id_column

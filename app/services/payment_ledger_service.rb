@@ -61,7 +61,7 @@ class PaymentLedgerService
         expected_amount: order.total_amount,
         gateway_amount: txn.amount,
         gateway_fee: txn.gateway_fee,
-        settlement_amount: [txn.amount - txn.gateway_fee, 0.to_d].max,
+        settlement_amount: [ txn.amount - txn.gateway_fee, 0.to_d ].max,
         status: (txn.amount - order.total_amount).abs <= 0.01.to_d ? "matched" : "discrepancy",
         discrepancy_reason: (txn.amount - order.total_amount).abs <= 0.01.to_d ? nil : "Amount mismatch"
       )

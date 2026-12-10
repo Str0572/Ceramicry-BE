@@ -1,6 +1,6 @@
 module Api
   class AuthController < ApplicationController
-    skip_before_action :authenticate_request, only: [:login, :refresh, :logout]
+    skip_before_action :authenticate_request, only: [ :login, :refresh, :logout ]
 
     GENERIC_LOGIN_ERROR = "Invalid email or password".freeze
 

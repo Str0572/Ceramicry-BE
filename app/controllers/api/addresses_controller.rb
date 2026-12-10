@@ -1,6 +1,6 @@
 module Api
   class AddressesController < ApplicationController
-    before_action :set_address, only: [:show, :update, :destroy]
+    before_action :set_address, only: [ :show, :update, :destroy ]
 
     def index
       addresses = current_user.addresses.order(is_default: :desc, created_at: :desc)

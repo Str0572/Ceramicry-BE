@@ -26,7 +26,7 @@ class AuditFixes < ActiveRecord::Migration[8.0]
     add_column :orders, :checkout_idempotency_key, :string
     add_column :orders, :cart_signature, :string
     execute "UPDATE orders SET taxable_amount = GREATEST(total_amount - tax_amount, 0)"
-    add_index :orders, [:account_id, :checkout_idempotency_key], unique: true,
+    add_index :orders, [ :account_id, :checkout_idempotency_key ], unique: true,
               where: "checkout_idempotency_key IS NOT NULL", name: "index_orders_on_account_and_idempotency_key"
 
     # --- Order items: discount allocation and the amount actually paid per line ---
@@ -72,7 +72,7 @@ class AuditFixes < ActiveRecord::Migration[8.0]
     SQL
     add_index :products, :search_vector, using: :gin, name: "index_products_on_generated_search_vector"
     remove_index :products, name: "index_products_on_search_vector", if_exists: true
-    add_index :products, [:active, :deleted_at, :is_featured, :created_at], name: "index_products_on_listing"
+    add_index :products, [ :active, :deleted_at, :is_featured, :created_at ], name: "index_products_on_listing"
 
     create_table :product_slug_redirects do |t|
       t.references :product, null: false, foreign_key: true
@@ -92,7 +92,7 @@ class AuditFixes < ActiveRecord::Migration[8.0]
     # Existing subscribers already opted in under the old flow.
     execute "UPDATE subscribes SET confirmed_at = created_at, unsubscribe_token = md5(random()::text || id::text) WHERE confirmed_at IS NULL"
 
-    add_index :reviews, [:product_id, :hidden, :created_at], name: "index_reviews_on_product_visible_recent"
+    add_index :reviews, [ :product_id, :hidden, :created_at ], name: "index_reviews_on_product_visible_recent"
   end
 
   def down

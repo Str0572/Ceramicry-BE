@@ -22,7 +22,7 @@ module Api
 
       discount = offer.apply_discount(subtotal, cart_items: items.presence)
       render_success(
-        { code: offer.code, discount: discount.to_f.round(2), final_amount: [(subtotal - discount).to_f.round(2), 0.0].max },
+        { code: offer.code, discount: discount.to_f.round(2), final_amount: [ (subtotal - discount).to_f.round(2), 0.0 ].max },
         message: "Offer applied successfully"
       )
     end

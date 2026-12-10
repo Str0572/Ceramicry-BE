@@ -40,7 +40,7 @@ class RecentlyViewedProduct < ApplicationRecord
       guest_records.find_each do |guest_rec|
         existing = find_by(account_id: account.id, product_id: guest_rec.product_id)
         if existing
-          existing.update!(viewed_at: [existing.viewed_at, guest_rec.viewed_at].max)
+          existing.update!(viewed_at: [ existing.viewed_at, guest_rec.viewed_at ].max)
           guest_rec.destroy!
         else
           guest_rec.update!(account_id: account.id, guest_token: nil)

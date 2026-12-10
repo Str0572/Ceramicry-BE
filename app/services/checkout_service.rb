@@ -44,7 +44,7 @@ class CheckoutService
 
   def self.cart_signature(account:, shipping_address_id:, billing_address_id:, offer_code:)
     items = account.cart&.cart_items&.order(:variant_id)&.pluck(:variant_id, :qty) || []
-    Digest::SHA256.hexdigest([items, shipping_address_id.to_i, billing_address_id.to_i, offer_code.to_s.upcase].to_json)
+    Digest::SHA256.hexdigest([ items, shipping_address_id.to_i, billing_address_id.to_i, offer_code.to_s.upcase ].to_json)
   end
 
   def pricing
@@ -255,7 +255,14 @@ class CheckoutService
       message: "Thank you for your order of ₹#{@order.total_amount}.",
       notifiable: @order,
       action_url: "/orders/#{@order.order_number}",
-      idempotency_key: "order_placed_#{@order.id}"
+      idempotency_key: "order_placed_#{@order.id}",
+      send_email: false
+    )
+    AlertService.notify(
+      title: "New Order Placed: ##{@order.order_number}",
+      message: "Customer #{@account.full_name.presence || @account.email} placed a #{@order.payment_method.to_s.upcase} order of ₹#{@order.total_amount}.",
+      severity: "info",
+      context: { order_number: @order.order_number, total_amount: @order.total_amount.to_f, payment_method: @order.payment_method }
     )
   end
 
@@ -308,7 +315,7 @@ class CheckoutService
 
     @cart_items ||= @account.cart.cart_items.includes(
       :variant,
-      product: [{ subcategory: :category }, { variants: { product_images_attachments: :blob } }]
+      product: [ { subcategory: :category }, { variants: { product_images_attachments: :blob } } ]
     ).to_a
   end
 end

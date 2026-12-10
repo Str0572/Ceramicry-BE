@@ -194,7 +194,7 @@ class ShiprocketFulfillmentService
       order = shiprocket_shipment.order
       service = ShiprocketService.new
       res = service.generate_pickup(
-        [shiprocket_shipment.sr_shipment_id],
+        [ shiprocket_shipment.sr_shipment_id ],
         order: order,
         shiprocket_shipment: shiprocket_shipment
       )
@@ -222,6 +222,16 @@ class ShiprocketFulfillmentService
         order.advance_to_status!("ready_to_ship", notes: "Pickup scheduled with #{shiprocket_shipment.courier_name}#{token_no.present? ? " (Token: #{token_no})" : ''}", created_by: actor)
       end
 
+      NotificationService.notify(
+        account: order.account,
+        event_type: "delivery_pickup_scheduled",
+        title: "Pickup Scheduled for Order ##{order.order_number}",
+        message: "Courier #{shiprocket_shipment.courier_name.presence || 'Shiprocket'} (AWB: #{shiprocket_shipment.awb_code}) pickup is scheduled#{scheduled_at ? " for #{scheduled_at.in_time_zone('Asia/Kolkata').strftime('%d %b %Y')}" : ''}.",
+        notifiable: order,
+        action_url: "/orders/#{order.order_number}/track",
+        idempotency_key: "pickup_scheduled_#{order.id}_#{shiprocket_shipment.id}"
+      )
+
       AuditLog.record!(
         action: "shiprocket_pickup_requested",
         resource: shiprocket_shipment,
@@ -247,27 +257,27 @@ class ShiprocketFulfillmentService
       service = ShiprocketService.new
 
       url = case type.to_sym
-            when :label
-              res = service.generate_label([shiprocket_shipment.sr_shipment_id], order: order, shiprocket_shipment: shiprocket_shipment)
+      when :label
+              res = service.generate_label([ shiprocket_shipment.sr_shipment_id ], order: order, shiprocket_shipment: shiprocket_shipment)
               u = res["label_url"].presence
               raise FulfillmentError, "Shiprocket did not return a label URL" unless u
               shiprocket_shipment.update!(label_url: u)
               u
-            when :manifest
-              res = service.generate_manifest([shiprocket_shipment.sr_shipment_id], order: order, shiprocket_shipment: shiprocket_shipment)
+      when :manifest
+              res = service.generate_manifest([ shiprocket_shipment.sr_shipment_id ], order: order, shiprocket_shipment: shiprocket_shipment)
               u = res["manifest_url"].presence
               raise FulfillmentError, "Shiprocket did not return a manifest URL" unless u
               shiprocket_shipment.update!(manifest_url: u)
               u
-            when :invoice
-              res = service.print_invoice([shiprocket_shipment.sr_order_id], order: order, shiprocket_shipment: shiprocket_shipment)
+      when :invoice
+              res = service.print_invoice([ shiprocket_shipment.sr_order_id ], order: order, shiprocket_shipment: shiprocket_shipment)
               u = res["invoice_url"].presence
               raise FulfillmentError, "Shiprocket did not return an invoice URL" unless u
               shiprocket_shipment.update!(invoice_url: u)
               u
-            else
+      else
               raise FulfillmentError, "Unsupported document type: #{type}"
-            end
+      end
 
       AuditLog.record!(
         action: "shiprocket_document_generated",
@@ -290,7 +300,7 @@ class ShiprocketFulfillmentService
 
       def_w = (settings.shiprocket_default_weight.presence || ENV.fetch("SHIPROCKET_DEFAULT_WEIGHT", 0.5)).to_f
       weight = order.order_items.includes(:variant).sum { |oi| (oi.variant&.weight.presence || def_w).to_f * oi.active_quantity }
-      weight = [weight, 0.5].max
+      weight = [ weight, 0.5 ].max
 
       ShiprocketService.new.check_serviceability(
         pickup_pincode: pickup_pin,
@@ -371,7 +381,7 @@ class ShiprocketFulfillmentService
 
         unless out_of_order
           shiprocket_shipment.last_shiprocket_status = status_text if status_text.present?
-          shiprocket_shipment.last_event_at = [shiprocket_shipment.last_event_at, parsed_event_time].compact.max
+          shiprocket_shipment.last_event_at = [ shiprocket_shipment.last_event_at, parsed_event_time ].compact.max
 
           if normalized.present? && !ShiprocketStatusMapper.stale_transition?(shiprocket_shipment.status, normalized)
             apply_normalized_state!(
@@ -517,10 +527,10 @@ class ShiprocketFulfillmentService
       service = ShiprocketService.new
 
       if shiprocket_shipment.awb_code.present?
-        service.cancel_awbs([shiprocket_shipment.awb_code], order: order, shiprocket_shipment: shiprocket_shipment)
+        service.cancel_awbs([ shiprocket_shipment.awb_code ], order: order, shiprocket_shipment: shiprocket_shipment)
       end
       if shiprocket_shipment.sr_order_id.present?
-        service.cancel_orders([shiprocket_shipment.sr_order_id], order: order, shiprocket_shipment: shiprocket_shipment)
+        service.cancel_orders([ shiprocket_shipment.sr_order_id ], order: order, shiprocket_shipment: shiprocket_shipment)
       end
 
       shiprocket_shipment.update!(

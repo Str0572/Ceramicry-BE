@@ -15,11 +15,11 @@ module Api
 
       product = if params[:product_slug].present?
                   Product.active.find_by(slug: params[:product_slug])
-                elsif params[:product_id].present?
+      elsif params[:product_id].present?
                   Product.active.find_by(id: params[:product_id])
-                end
+      end
       type = params[:type].presence || "related"
-      limit = [[params.fetch(:limit, 8).to_i, 1].max, 24].min
+      limit = [ [ params.fetch(:limit, 8).to_i, 1 ].max, 24 ].min
       products = RecommendationEngine.for_product(product: product, type: type, limit: limit, account: account, guest_token: guest_token)
       render_success(cards(products), meta: { type: type })
     end

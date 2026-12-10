@@ -24,7 +24,7 @@ class CreateOrderItems < ActiveRecord::Migration[8.0]
       t.timestamps
     end
 
-    add_index :order_items, [:order_id, :product_id, :variant_id], unique: true, name: "index_order_items_on_order_product_variant"
+    add_index :order_items, [ :order_id, :product_id, :variant_id ], unique: true, name: "index_order_items_on_order_product_variant"
     add_check_constraint :order_items, "quantity > 0", name: "check_order_items_quantity_positive"
   end
 end

@@ -1,5 +1,5 @@
 class NotificationService
-  def self.notify(account:, event_type:, title:, message:, notifiable: nil, action_url: nil, metadata: {}, promotional: false, idempotency_key: nil)
+  def self.notify(account:, event_type:, title:, message:, notifiable: nil, action_url: nil, metadata: {}, promotional: false, idempotency_key: nil, send_email: true)
     return nil if account.nil? || account.anonymized_at.present?
 
     pref = NotificationPreference.for_account(account)
@@ -45,7 +45,7 @@ class NotificationService
       NotificationChannel.broadcast_notification(account, notification) if defined?(NotificationChannel)
     end
 
-    if settings.email_enabled? && pref.email_enabled? && (template.nil? || template.email_enabled?) && account.email.present?
+    if send_email && settings.email_enabled? && pref.email_enabled? && (template.nil? || template.email_enabled?) && account.email.present?
       enqueue_channel(notification: notification, account: account, channel: "email", event_type: event_type, recipient: account.email, title: title, message: message, idempotency_key: idempotency_key)
     end
 
@@ -64,17 +64,26 @@ class NotificationService
   def self.notify_order_event(order, status)
     return unless order&.account
 
+    sr = order.shiprocket_shipment
+    tracking_hint =
+      if sr&.awb_code.present? && status.to_s.in?(%w[ready_to_ship shipped in_transit out_for_delivery delivered ndr_pending])
+        " Courier: #{sr.courier_name.presence || 'Shiprocket'}, AWB: #{sr.awb_code}."
+      else
+        ""
+      end
+
     title = "Order ##{order.order_number} #{status.to_s.humanize}"
-    message = "Your order ##{order.order_number} status is now #{status.to_s.humanize}."
+    message = "Your order ##{order.order_number} status is now #{status.to_s.humanize}.#{tracking_hint}"
     notify(
       account: order.account,
       event_type: "order_#{status}",
       title: title,
       message: message,
       notifiable: order,
-      action_url: "/orders/#{order.order_number}",
-      metadata: { order_number: order.order_number, status: status.to_s },
-      idempotency_key: "order_#{order.id}_status_#{status}_#{order.order_statuses.count}"
+      action_url: sr&.awb_code.present? ? "/orders/#{order.order_number}/track" : "/orders/#{order.order_number}",
+      metadata: { order_number: order.order_number, status: status.to_s, awb_code: sr&.awb_code, courier_name: sr&.courier_name },
+      idempotency_key: "order_#{order.id}_status_#{status}_#{order.order_statuses.count}",
+      send_email: false
     )
   end
 

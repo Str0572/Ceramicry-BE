@@ -97,10 +97,10 @@ class SupportTicket < ApplicationRecord
     update!(attrs)
 
     event = case new_status
-            when "resolved" then "support_ticket_resolved"
-            when "closed" then "support_ticket_closed"
-            else "support_ticket_updated"
-            end
+    when "resolved" then "support_ticket_resolved"
+    when "closed" then "support_ticket_closed"
+    else "support_ticket_updated"
+    end
 
     NotificationService.notify(
       account: account,
@@ -139,6 +139,12 @@ class SupportTicket < ApplicationRecord
       notifiable: self,
       action_url: "/support/#{ticket_number}",
       idempotency_key: "ticket_created_#{id}"
+    )
+    AlertService.notify(
+      title: "New Support Ticket ##{ticket_number}",
+      message: "Customer #{account&.full_name.presence || account&.email}: #{subject}",
+      severity: "info",
+      context: { ticket_number: ticket_number, priority: priority }
     )
   end
 end

@@ -6,9 +6,9 @@ class ReturnProcessingService
     raise ReturnError, "Please tell us why you are returning this order" if reason.to_s.strip.length < 3
     raise ReturnError, "A return request is already open for this order" if order.return_requests.where(status: %w[requested approved pickup_scheduled received]).exists?
 
-    ActiveRecord::Base.transaction do
+    request = ActiveRecord::Base.transaction do
       order.lock!
-      request = ReturnRequest.create!(
+      req = ReturnRequest.create!(
         order: order,
         account: account,
         reason: reason,
@@ -16,14 +16,14 @@ class ReturnProcessingService
         status: "requested",
         inspection_status: "pending"
       )
-      request.images.attach(images) if images.present?
+      req.images.attach(images) if images.present?
 
       selected = Array(items_params).reject { |e| e[:order_item_id].blank? }
       if selected.empty?
         order.order_items.each do |oi|
           next if oi.returnable_quantity <= 0
 
-          request.return_items.create!(
+          req.return_items.create!(
             order_item: oi,
             quantity: oi.returnable_quantity,
             condition: "unopened",
@@ -39,7 +39,7 @@ class ReturnProcessingService
           condition = entry[:condition].presence || "unopened"
           raise ReturnError, "Invalid item condition" unless ReturnItem::CONDITIONS.include?(condition)
 
-          request.return_items.create!(
+          req.return_items.create!(
             order_item: oi,
             quantity: qty,
             condition: condition,
@@ -48,13 +48,30 @@ class ReturnProcessingService
         end
       end
 
-      raise ReturnError, "No returnable items selected" if request.return_items.empty?
+      raise ReturnError, "No returnable items selected" if req.return_items.empty?
 
-      total_refund = request.return_items.sum(:refund_amount).round(2)
-      request.update!(refund_amount: total_refund)
-      order.update_status!("return_requested", notes: "Return #{request.return_number} requested: #{reason}", created_by: account)
-      request
+      total_refund = req.return_items.sum(:refund_amount).round(2)
+      req.update!(refund_amount: total_refund)
+      order.update_status!("return_requested", notes: "Return #{req.return_number} requested: #{reason}", created_by: account)
+      req
     end
+
+    NotificationService.notify(
+      account: account,
+      event_type: "return_requested",
+      title: "Return #{request.return_number} Submitted",
+      message: "We received your return request for Order ##{order.order_number} (#{reason}). We will review it shortly.",
+      notifiable: order,
+      action_url: "/returns",
+      idempotency_key: "return_requested_#{request.id}"
+    )
+    AlertService.notify(
+      title: "New Return Request #{request.return_number}",
+      message: "Customer #{account.full_name.presence || account.email} requested a return on Order ##{order.order_number}: #{reason}",
+      severity: "info",
+      context: { return_number: request.return_number, order_number: order.order_number }
+    )
+    request
   end
 
   # What the customer actually paid per unit (after coupon/automatic discounts, including GST),
@@ -167,12 +184,22 @@ class ReturnProcessingService
     if issue_refund && return_request.refund_amount.to_d > 0 && return_request.order.reload.can_be_refunded?
       RefundService.issue_refund!(
         order: return_request.order,
-        amount: [return_request.refund_amount.to_d, RefundService.refundable_balance(return_request.order)].min,
+        amount: [ return_request.refund_amount.to_d, RefundService.refundable_balance(return_request.order) ].min,
         reason: "Return #{return_request.return_number} (#{return_request.reason})",
         admin: admin,
         return_request: return_request
       )
       return_request.update!(status: "refunded", refunded_at: Time.current)
+    else
+      NotificationService.notify(
+        account: return_request.account,
+        event_type: "return_inspected",
+        title: "Return #{return_request.return_number} Inspection Complete",
+        message: "Inspection for your returned items on Order ##{return_request.order.order_number} is complete (#{return_request.inspection_status.humanize}).",
+        notifiable: return_request.order,
+        action_url: "/returns",
+        idempotency_key: "return_inspected_#{return_request.id}"
+      )
     end
     return_request
   end

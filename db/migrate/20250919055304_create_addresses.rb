@@ -16,6 +16,6 @@ class CreateAddresses < ActiveRecord::Migration[8.0]
       t.timestamps
     end
 
-    add_index :addresses, [:account_id, :is_default]
+    add_index :addresses, [ :account_id, :is_default ]
   end
 end

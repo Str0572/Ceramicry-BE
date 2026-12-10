@@ -4,7 +4,7 @@ module Api
     before_action :resolve_actor
 
     def index
-      limit = [[params.fetch(:limit, 12).to_i, 1].max, 30].min
+      limit = [ [ params.fetch(:limit, 12).to_i, 1 ].max, 30 ].min
       scope = owner_scope
               .available_products
               .recent_first

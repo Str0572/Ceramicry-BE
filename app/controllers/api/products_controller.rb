@@ -6,8 +6,8 @@ module Api
 
     def index
       per_page = per_page_param(12, 48)
-      page_num = [params.fetch(:page, 1).to_i, 1].max
-      cache_key = ["catalog/list", catalog_version, request.query_parameters.except("_").sort.to_h.to_query].join("/")
+      page_num = [ params.fetch(:page, 1).to_i, 1 ].max
+      cache_key = [ "catalog/list", catalog_version, request.query_parameters.except("_").sort.to_h.to_query ].join("/")
 
       payload = Rails.cache.fetch(cache_key, expires_in: LIST_CACHE_TTL) do
         ordered = sorted_scope(filtered_scope)
@@ -51,8 +51,8 @@ module Api
         live = Product.active.where(id: Variant.active.select(:product_id))
         prices = Variant.active.joins(:product).merge(Product.active)
         {
-          materials: live.where.not(material: [nil, ""]).distinct.order(:material).pluck(:material),
-          brands: live.where.not(brand: [nil, ""]).distinct.order(:brand).pluck(:brand),
+          materials: live.where.not(material: [ nil, "" ]).distinct.order(:material).pluck(:material),
+          brands: live.where.not(brand: [ nil, "" ]).distinct.order(:brand).pluck(:brand),
           price_range: { min: prices.minimum(:price)&.to_f || 0, max: prices.maximum(:price)&.to_f || 0 }
         }
       end

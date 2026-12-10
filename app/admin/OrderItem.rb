@@ -55,9 +55,9 @@ ActiveAdmin.register OrderItem do
 
   form do |f|
     f.inputs "Order Item Details" do
-      f.input :order, as: :select, collection: Order.all.map { |o| [o.order_number, o.id] }
-      f.input :product, as: :select, collection: Product.all.map { |p| [p.name, p.id] }
-      f.input :variant, as: :select, collection: Variant.all.map { |v| ["#{v.product.name} - #{v.sku}", v.id] }
+      f.input :order, as: :select, collection: Order.all.map { |o| [ o.order_number, o.id ] }
+      f.input :product, as: :select, collection: Product.all.map { |p| [ p.name, p.id ] }
+      f.input :variant, as: :select, collection: Variant.all.map { |v| [ "#{v.product.name} - #{v.sku}", v.id ] }
       f.input :quantity
       f.input :unit_price
       f.input :total_price
@@ -67,9 +67,8 @@ ActiveAdmin.register OrderItem do
     f.actions
   end
 
-  filter :order, as: :select, collection: -> { Order.all.map { |o| [o.order_number, o.id] } }
-  filter :product, as: :select, collection: -> { Product.all.map { |p| [p.name, p.id] } }
+  filter :order, as: :select, collection: -> { Order.all.map { |o| [ o.order_number, o.id ] } }
+  filter :product, as: :select, collection: -> { Product.all.map { |p| [ p.name, p.id ] } }
   filter :quantity
   filter :created_at
 end
-

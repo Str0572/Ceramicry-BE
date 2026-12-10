@@ -71,12 +71,12 @@ class Gstr1ExportService
 
   def b2b_csv
     CSV.generate do |csv|
-      csv << ["GSTIN/UIN of Recipient", "Receiver Name", "Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply",
-              "Reverse Charge", "Applicable % of Tax Rate", "Invoice Type", "E-Commerce GSTIN", "Rate", "Taxable Value", "Cess Amount"]
+      csv << [ "GSTIN/UIN of Recipient", "Receiver Name", "Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply",
+              "Reverse Charge", "Applicable % of Tax Rate", "Invoice Type", "E-Commerce GSTIN", "Rate", "Taxable Value", "Cess Amount" ]
       invoices.select { |o| o.buyer_gstin.present? }.each do |o|
         rate_rows(o).each do |rate, v|
-          csv << [o.buyer_gstin, o.buyer_legal_name, o.invoice_number, date(o), o.total_amount.to_f, pos(o), "N", nil,
-                  "Regular B2B", nil, rate.to_f, v[:taxable].to_f, 0]
+          csv << [ o.buyer_gstin, o.buyer_legal_name, o.invoice_number, date(o), o.total_amount.to_f, pos(o), "N", nil,
+                  "Regular B2B", nil, rate.to_f, v[:taxable].to_f, 0 ]
         end
       end
     end
@@ -84,11 +84,11 @@ class Gstr1ExportService
 
   def b2cl_csv
     CSV.generate do |csv|
-      csv << ["Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply", "Applicable % of Tax Rate", "Rate",
-              "Taxable Value", "Cess Amount", "E-Commerce GSTIN"]
+      csv << [ "Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply", "Applicable % of Tax Rate", "Rate",
+              "Taxable Value", "Cess Amount", "E-Commerce GSTIN" ]
       b2cl_orders.each do |o|
         rate_rows(o).each do |rate, v|
-          csv << [o.invoice_number, date(o), o.total_amount.to_f, pos(o), nil, rate.to_f, v[:taxable].to_f, 0, nil]
+          csv << [ o.invoice_number, date(o), o.total_amount.to_f, pos(o), nil, rate.to_f, v[:taxable].to_f, 0, nil ]
         end
       end
     end
@@ -101,16 +101,16 @@ class Gstr1ExportService
   def b2cs_csv
     summary = Hash.new { |h, k| h[k] = 0.to_d }
     (invoices.select { |o| o.buyer_gstin.blank? } - b2cl_orders).each do |o|
-      rate_rows(o).each { |rate, v| summary[[pos(o), rate]] += v[:taxable] }
+      rate_rows(o).each { |rate, v| summary[[ pos(o), rate ]] += v[:taxable] }
     end
     # B2C credit notes reduce B2CS in the same month.
     credit_notes.reject { |cn| cn.order.buyer_gstin.present? }.each do |cn|
-      cn_rate_rows(cn).each { |rate, taxable| summary[[pos(cn.order), rate]] -= taxable }
+      cn_rate_rows(cn).each { |rate, taxable| summary[[ pos(cn.order), rate ]] -= taxable }
     end
 
     CSV.generate do |csv|
-      csv << ["Type", "Place Of Supply", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount", "E-Commerce GSTIN"]
-      summary.sort.each { |(place, rate), taxable| csv << ["OE", place, nil, rate.to_f, taxable.round(2).to_f, 0, nil] }
+      csv << [ "Type", "Place Of Supply", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount", "E-Commerce GSTIN" ]
+      summary.sort.each { |(place, rate), taxable| csv << [ "OE", place, nil, rate.to_f, taxable.round(2).to_f, 0, nil ] }
     end
   end
 
@@ -121,7 +121,7 @@ class Gstr1ExportService
         next if oi.active_quantity <= 0
 
         ratio = oi.active_quantity.to_d / oi.quantity.to_d
-        row = summary[[oi.hsn_code, oi.tax_rate.to_d]]
+        row = summary[[ oi.hsn_code, oi.tax_rate.to_d ]]
         row[:desc] ||= oi.product_name
         row[:qty] += oi.active_quantity
         row[:value] += oi.paid_amount.to_d * ratio
@@ -134,7 +134,7 @@ class Gstr1ExportService
 
       # Delivery is part of the composite supply, so it is reported under the principal goods' HSN.
       principal = o.order_items.max_by(&:tax_rate)
-      row = summary[[principal&.hsn_code, o.shipping_tax_rate.to_d]]
+      row = summary[[ principal&.hsn_code, o.shipping_tax_rate.to_d ]]
       row[:value] += o.shipping_amount.to_d
       row[:taxable] += o.shipping_taxable_value.to_d
       tax = o.shipping_tax_amount.to_d
@@ -147,11 +147,11 @@ class Gstr1ExportService
     end
 
     CSV.generate do |csv|
-      csv << ["HSN", "Description", "UQC", "Total Quantity", "Total Value", "Rate", "Taxable Value",
-              "Integrated Tax Amount", "Central Tax Amount", "State/UT Tax Amount", "Cess Amount"]
-      summary.sort_by { |(hsn, rate), _| [hsn.to_s, rate] }.each do |(hsn, rate), r|
-        csv << [hsn, r[:desc], "NOS-NUMBERS", r[:qty], r[:value].round(2).to_f, rate.to_f, r[:taxable].round(2).to_f,
-                r[:igst].round(2).to_f, r[:cgst].round(2).to_f, r[:sgst].round(2).to_f, 0]
+      csv << [ "HSN", "Description", "UQC", "Total Quantity", "Total Value", "Rate", "Taxable Value",
+              "Integrated Tax Amount", "Central Tax Amount", "State/UT Tax Amount", "Cess Amount" ]
+      summary.sort_by { |(hsn, rate), _| [ hsn.to_s, rate ] }.each do |(hsn, rate), r|
+        csv << [ hsn, r[:desc], "NOS-NUMBERS", r[:qty], r[:value].round(2).to_f, rate.to_f, r[:taxable].round(2).to_f,
+                r[:igst].round(2).to_f, r[:cgst].round(2).to_f, r[:sgst].round(2).to_f, 0 ]
       end
     end
   end
@@ -171,18 +171,18 @@ class Gstr1ExportService
 
   def credit_notes_csv
     CSV.generate do |csv|
-      csv << ["Section", "GSTIN/UIN of Recipient", "Receiver Name", "Note Number", "Note Date", "Original Invoice",
-              "Note Type", "Place Of Supply", "Reverse Charge", "Note Value", "Rate", "Taxable Value", "Cess Amount"]
+      csv << [ "Section", "GSTIN/UIN of Recipient", "Receiver Name", "Note Number", "Note Date", "Original Invoice",
+              "Note Type", "Place Of Supply", "Reverse Charge", "Note Value", "Rate", "Taxable Value", "Cess Amount" ]
       credit_notes.each do |cn|
         o = cn.order
         section = if o.buyer_gstin.present? then "CDNR"
-                  elsif inter_state?(o) && o.total_amount.to_d > B2CL_THRESHOLD then "CDNUR (B2CL)"
-                  else "B2CS adjustment"
-                  end
+        elsif inter_state?(o) && o.total_amount.to_d > B2CL_THRESHOLD then "CDNUR (B2CL)"
+        else "B2CS adjustment"
+        end
         cn_rate_rows(cn).each do |rate, taxable|
-          csv << [section, o.buyer_gstin, o.buyer_legal_name, cn.credit_note_number,
+          csv << [ section, o.buyer_gstin, o.buyer_legal_name, cn.credit_note_number,
                   cn.issued_at.in_time_zone("Asia/Kolkata").strftime("%d-%b-%Y"), cn.original_invoice_number,
-                  "C", pos(o), "N", cn.total_amount.to_f, rate.to_f, taxable.round(2).to_f, 0]
+                  "C", pos(o), "N", cn.total_amount.to_f, rate.to_f, taxable.round(2).to_f, 0 ]
         end
       end
     end

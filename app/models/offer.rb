@@ -61,7 +61,7 @@ class Offer < ApplicationRecord
   end
 
   def customer_limit_exceeded?(account)
-    limit = [per_customer_limit.to_i, 1].max
+    limit = [ per_customer_limit.to_i, 1 ].max
     offer_usages.where(account_id: account.id).count >= limit
   end
 
@@ -81,19 +81,19 @@ class Offer < ApplicationRecord
   def apply_discount(amount, cart_items: nil)
     eligible_base = applicable_subtotal_for(amount, cart_items)
     raw = case discount_type
-          when "percentage"
+    when "percentage"
             (eligible_base * (discount.to_d / 100.0)).round(2)
-          when "fixed"
-            [discount.to_d, eligible_base].min
-          else
+    when "fixed"
+            [ discount.to_d, eligible_base ].min
+    else
             0.to_d
-          end
-
-    if max_discount_amount.present? && max_discount_amount.to_d > 0
-      raw = [raw, max_discount_amount.to_d].min
     end
 
-    [raw, amount.to_d].min.round(2)
+    if max_discount_amount.present? && max_discount_amount.to_d > 0
+      raw = [ raw, max_discount_amount.to_d ].min
+    end
+
+    [ raw, amount.to_d ].min.round(2)
   end
 
   def self.available_for_account(account, subtotal = 0, cart_items: nil)

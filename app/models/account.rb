@@ -71,7 +71,7 @@ class Account < ApplicationRecord
     lock_until = nil
     if attempts >= LOGIN_LOCK_THRESHOLD
       minutes = 2**(attempts - LOGIN_LOCK_THRESHOLD)
-      lock_until = [minutes.minutes, MAX_LOGIN_LOCK].min.from_now
+      lock_until = [ minutes.minutes, MAX_LOGIN_LOCK ].min.from_now
     end
     update_columns(failed_login_attempts: attempts, login_locked_until: lock_until)
   end
