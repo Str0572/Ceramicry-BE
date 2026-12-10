@@ -75,8 +75,10 @@ class Order < ApplicationRecord
   validates :payment_method, inclusion: { in: payment_methods.keys }, allow_nil: true
   validates_image_attachment :proof_of_delivery
 
+  # Statuses at which goods have left the warehouse: the GST tax invoice is issued here (time of supply).
+  INVOICE_STATUSES = %w[shipped in_transit out_for_delivery delivered].freeze
+
   before_validation :assign_order_number, on: :create, unless: -> { order_number.present? }
-  before_validation :calculate_totals
   after_create :create_initial_status
   before_save :set_default_estimated_delivery
 
@@ -89,7 +91,7 @@ class Order < ApplicationRecord
   end
 
   def self.generate_order_number
-    "ORD#{Time.current.strftime('%Y%m%d')}#{SecureRandom.alphanumeric(4).upcase}"
+    "ORD#{Time.current.strftime('%y%m%d')}#{SecureRandom.alphanumeric(6).upcase}"
   end
 
   def can_be_cancelled?
@@ -115,6 +117,18 @@ class Order < ApplicationRecord
 
   def can_be_returned?
     delivered_at.present? && delivered_at >= 7.days.ago && %w[delivered return_rejected].include?(status)
+  end
+
+  def refund_due_on_cancel?
+    online_payment? && %w[paid partially_refunded].include?(payment_status)
+  end
+
+  def invoice_available?
+    invoice_number.present?
+  end
+
+  def reservation_expires_at
+    inventory_reservations.select { |r| r.status == "active" }.map(&:expires_at).min
   end
 
   def active_items
@@ -190,6 +204,7 @@ class Order < ApplicationRecord
       attrs[:refund_status] = map_order_to_refund_status(new_status) if map_order_to_refund_status(new_status)
 
       if new_status == "cancelled"
+        # Only stock that was actually deducted is put back; reservations are simply released.
         restore_inventory_on_cancel!(actor: created_by, reason: notes.presence || "Order cancelled")
         InventoryReservationService.release_for_order!(order: self, status: "released")
         cod_collection&.update!(status: "cancelled") if cod_collection && cod_collection.status == "pending"
@@ -221,7 +236,8 @@ class Order < ApplicationRecord
       )
     end
 
-    assign_invoice_number! if %w[confirmed processing packed ready_to_ship shipped delivered].include?(new_status)
+    assign_invoice_number! if INVOICE_STATUSES.include?(new_status)
+    AutoRefundJob.perform_later(id, "Order cancelled") if new_status == "cancelled" && refund_due_on_cancel?
     NotificationMailer.order_status_updated(account, self, new_status).deliver_later if account&.email.present?
     NotificationService.notify_order_event(self, new_status)
     OrderTrackingChannel.broadcast_order(reload)
@@ -309,11 +325,6 @@ class Order < ApplicationRecord
     self.order_number ||= self.class.generate_order_number
   end
 
-  def calculate_totals
-    self.subtotal ||= order_items.sum(:total_price)
-    self.total_amount = [subtotal.to_d + tax_amount.to_d + shipping_amount.to_d - discount_amount.to_d - automatic_discount_amount.to_d, 0.to_d].max
-  end
-
   def create_initial_status
     order_statuses.create!(
       status: status || "pending",
@@ -373,7 +384,7 @@ class Order < ApplicationRecord
     valid_transitions = {
       "pending" => %w[pending_payment confirmed payment_failed cancelled],
       "pending_payment" => %w[confirmed payment_failed cancelled],
-      "payment_failed" => %w[confirmed cancelled pending],
+      "payment_failed" => %w[pending_payment confirmed cancelled pending],
       "confirmed" => %w[processing packed ready_to_ship cancelled],
       "processing" => %w[packed ready_to_ship shipped cancelled],
       "packed" => %w[ready_to_ship shipped cancelled],

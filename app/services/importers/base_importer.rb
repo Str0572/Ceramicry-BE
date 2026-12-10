@@ -10,18 +10,35 @@ module Importers
       @errors = []
     end
 
+    MAX_FILE_SIZE = 10.megabytes
+    MAX_ROWS = 5_000
+
     def call
+      size = file.respond_to?(:size) ? file.size.to_i : 0
+      if size > MAX_FILE_SIZE
+        @errors << "File is larger than #{MAX_FILE_SIZE / 1.megabyte} MB"
+        return self
+      end
+
       rows = parse_rows
+      if rows.size > MAX_ROWS
+        @errors << "File has #{rows.size} rows; the limit is #{MAX_ROWS}. Please split it."
+        return self
+      end
+
       ActiveRecord::Base.transaction do
         rows.each_with_index do |row, index|
-          begin
-            import_row(row)
-          rescue => e
-            @results[:failed] += 1
-            @errors << "Row #{index + 2}: #{e.message}"
-          end
+          # Each row gets its own savepoint: one bad row is rolled back on its own
+          # instead of aborting the whole PostgreSQL transaction for every row after it.
+          ActiveRecord::Base.transaction(requires_new: true) { import_row(row) }
+        rescue StandardError => e
+          @results[:failed] += 1
+          @errors << "Row #{index + 2}: #{e.message}"
         end
       end
+      self
+    rescue CSV::MalformedCSVError, Zip::Error, ArgumentError => e
+      @errors << "Could not read the file: #{e.message}"
       self
     end
 

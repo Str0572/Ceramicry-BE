@@ -1,6 +1,5 @@
 class RecommendationEngine
   def self.home_sections(account: nil, guest_token: nil)
-    RecommendationSection.seed_defaults! if RecommendationSection.none?
 
     RecommendationSection.for_home.map do |section|
       products = fetch_for_type(
@@ -188,13 +187,6 @@ class RecommendationEngine
   end
 
   def self.product_relations
-    [
-      :product_features,
-      :product_specifications,
-      :product_includes,
-      { reviews: :account },
-      { subcategory: :category },
-      { variants: { product_images_attachments: :blob } }
-    ]
+    Product::CARD_RELATIONS
   end
 end

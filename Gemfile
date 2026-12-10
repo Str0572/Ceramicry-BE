@@ -1,7 +1,7 @@
 source "https://rubygems.org"
 
 # Bundle edge Rails instead: gem "rails", github: "rails/rails", branch: "main"
-gem "rails", "~> 8.0.1"
+gem "rails", "~> 8.1.0"
 # Use pg as the database for Active Record
 gem "pg"
 # Use the Puma web server [https://github.com/puma/puma]
@@ -21,14 +21,11 @@ gem "solid_cable"
 # Reduces boot times through caching; required in config/boot.rb
 gem "bootsnap", require: false
 
-# Deploy this application anywhere as a Docker container [https://kamal-deploy.org]
-gem "kamal", require: false
-
 # Add HTTP asset caching/compression and X-Sendfile acceleration to Puma [https://github.com/basecamp/thruster/]
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2"
+gem "image_processing", ">= 2.0.3"
 
 # Use Rack CORS for handling Cross-Origin Resource Sharing (CORS), making cross-origin Ajax possible
 gem "rack-cors"
@@ -39,6 +36,9 @@ group :development, :test do
 
   # Static analysis for security vulnerabilities [https://brakemanscanner.org/]
   gem "brakeman", require: false
+
+  # Checks Gemfile.lock against known CVEs
+  gem "bundler-audit", require: false
 
   # Omakase Ruby styling [https://github.com/rails/rubocop-rails-omakase/]
   gem "rubocop-rails-omakase", require: false
@@ -59,7 +59,6 @@ gem 'groupdate'
 gem 'roo'
 gem 'roo-xls'
 gem 'httparty'
-gem 'whenever', require: false
 # gem 'delhivery'
 gem 'acts_as_paranoid'
 gem 'cloudinary'
@@ -69,3 +68,13 @@ gem 'solid_queue'
 gem 'prawn', '~> 2.4'
 gem 'prawn-table', '~> 0.2.2'
 gem 'matrix'
+
+# Error tracking (active only when SENTRY_DSN is set)
+gem "sentry-ruby"
+gem "sentry-rails"
+
+# Off-site database backups to S3 / Cloudflare R2
+gem "aws-sdk-s3", require: false
+
+# json 3.x drops options that sprockets 4.2 still passes; stay on the patched 2.x line
+gem "json", "~> 2.15"

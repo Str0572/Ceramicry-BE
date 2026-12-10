@@ -8,8 +8,6 @@ ActiveAdmin.register AdminUser do
     column :email
     column :last_login_ip
     column :last_login_at
-    column :failed_attempts
-    column :locked_until
     column :created_at
     actions
   end
@@ -32,8 +30,6 @@ ActiveAdmin.register AdminUser do
       row :email
       row :last_login_ip
       row :last_login_at
-      row :failed_attempts
-      row :locked_until
       row :created_at
     end
 

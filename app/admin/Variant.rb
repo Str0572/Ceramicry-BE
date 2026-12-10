@@ -52,10 +52,10 @@ ActiveAdmin.register Variant do
       f.input :stock_quantity
       f.input :low_stock_threshold
       f.input :reorder_threshold
-      f.input :weight, hint: "Weight in kg (for Shiprocket)"
-      f.input :length, hint: "cm"
-      f.input :breadth, hint: "cm"
-      f.input :height, hint: "cm"
+      f.input :weight, min: 0.001, step: 0.001, hint: "Weight in kg (for Shiprocket)"
+      f.input :length, min: 0.1, step: 0.1, hint: "cm"
+      f.input :breadth, min: 0.1, step: 0.1, hint: "cm"
+      f.input :height, min: 0.1, step: 0.1, hint: "cm"
       if f.object.product_images.attached?
         f.object.product_images.each do |img|
           span style: "display:inline-block; margin: 6px;" do

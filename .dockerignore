@@ -43,3 +43,7 @@
 # Ignore Docker-related files
 /.dockerignore
 /Dockerfile*
+
+# Local backups and installed gems
+/db/backups/*
+/vendor/bundle

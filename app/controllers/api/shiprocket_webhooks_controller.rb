@@ -1,6 +1,5 @@
 module Api
   class ShiprocketWebhooksController < ApplicationController
-    skip_before_action :verify_authenticity_token
     skip_before_action :authenticate_request
 
     def receive
@@ -11,7 +10,7 @@ module Api
 
       raw = request.raw_post
       payload = JSON.parse(raw)
-      return render json: { success: false, errors: ["Invalid JSON payload"] }, status: :bad_request unless payload.is_a?(Hash)
+      return render_error("Invalid JSON payload", status: :bad_request, code: "bad_request") unless payload.is_a?(Hash)
 
       data = payload["data"].is_a?(Hash) ? payload["data"] : {}
 
@@ -23,13 +22,13 @@ module Api
       event_ts = data["current_timestamp"] || payload["current_timestamp"] || data["timestamp"] || payload["timestamp"]
 
       if awb_code.blank? && shipment_id.blank? && sr_order_id.blank?
-        return render json: { success: false, errors: ["Missing AWB or Shipment ID"] }, status: :bad_request
+        return render_error("Missing AWB or Shipment ID", status: :bad_request, code: "bad_request")
       end
 
       event_key = Digest::SHA256.hexdigest("#{awb_code}:#{shipment_id}:#{sr_order_id}:#{event_id}:#{status_text}:#{event_ts}")
       existing_event = WebhookEvent.find_by(provider: "shiprocket", event_key: event_key)
       if existing_event&.status == "processed"
-        return render json: { success: true, deduplicated: true }, status: :ok
+        return render_success({ deduplicated: true })
       end
 
       webhook_record = existing_event || WebhookEvent.create!(
@@ -46,11 +45,11 @@ module Api
         ProcessShiprocketWebhookJob.perform_later(webhook_record.id)
       end
 
-      render json: { success: true, queued: !Rails.env.test? }, status: :ok
+      render_success({ queued: !Rails.env.test? })
     rescue JSON::ParserError
-      render json: { success: false, errors: ["Malformed JSON payload"] }, status: :bad_request
+      render_error("Malformed JSON payload", status: :bad_request, code: "bad_request")
     rescue ActiveRecord::RecordNotUnique
-      render json: { success: true, deduplicated: true }, status: :ok
+      render_success({ deduplicated: true })
     end
 
     private

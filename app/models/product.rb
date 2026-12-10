@@ -11,7 +11,9 @@ class Product < ApplicationRecord
 
   has_many :variants, dependent: :destroy
   has_many :cart_items, dependent: :destroy
-  has_many :order_items, dependent: :destroy
+  # Order history must never be deleted with a product.
+  has_many :order_items, dependent: :restrict_with_error
+  has_many :slug_redirects, class_name: "ProductSlugRedirect", dependent: :delete_all
   has_many :reviews, dependent: :destroy
   has_many :recently_viewed_products, dependent: :destroy
   has_many :stock_movements, dependent: :destroy
@@ -31,7 +33,14 @@ class Product < ApplicationRecord
   scope :inactive_only, -> { where(deleted_at: nil, active: false) }
   scope :deleted_only, -> { where.not(deleted_at: nil) }
 
-  before_validation :set_slug, on: [:create, :update]
+  CARD_RELATIONS = [{ subcategory: :category }, { variants: { product_images_attachments: :blob } }].freeze
+  DETAIL_RELATIONS = [
+    :product_features, :product_specifications, :product_includes,
+    { subcategory: :category }, { variants: { product_images_attachments: :blob } }
+  ].freeze
+
+  before_validation :set_slug, on: :create
+  before_update :remember_old_slug, if: :will_save_change_to_slug?
   after_commit :invalidate_catalog_cache
 
   def to_param
@@ -39,22 +48,21 @@ class Product < ApplicationRecord
   end
 
   def average_rating
-    if reviews.loaded?
-      visible = reviews.reject(&:hidden?)
-      return 0 if visible.empty?
-
-      (visible.sum(&:rating).to_f / visible.size).round(1)
-    else
-      reviews.where(hidden: false).average(:rating)&.round(1) || 0
-    end
+    rating_average.to_f
   end
 
   def review_count
-    if reviews.loaded?
-      reviews.count { |r| !r.hidden? }
-    else
-      reviews.where(hidden: false).count
-    end
+    reviews_count.to_i
+  end
+
+  def refresh_rating_cache!
+    visible = reviews.where(hidden: false)
+    update_columns(rating_average: (visible.average(:rating) || 0).round(2), reviews_count: visible.count)
+  end
+
+  # Finds a product by its current slug, or by a slug it used to have (for 301 redirects).
+  def self.find_by_current_or_old_slug(slug)
+    active.find_by(slug: slug) || ProductSlugRedirect.find_by(old_slug: slug)&.product&.then { |p| p.active? && !p.deleted? ? p : nil }
   end
 
   def total_stock
@@ -88,58 +96,42 @@ class Product < ApplicationRecord
     end
   end
 
+  # Full-text search on the stored, GIN-indexed search_vector plus trigram matching on the
+  # (small) category tables. Prefix matching lets "din" find "dinner set".
   def self.search_by_query(raw_query)
-    q = raw_query.to_s.strip
+    q = raw_query.to_s.strip.first(100)
     return all if q.blank?
 
-    sanitized_like = "%#{sanitize_sql_like(q.downcase)}%"
-    terms = q.downcase.split(/\s+/).reject(&:blank?)
-    prefix_tsquery = terms.map { |t| "#{t.gsub(/[^a-z0-9]/i, '')}:*" }.reject { |t| t == ":*" }.join(" & ")
+    terms = q.downcase.scan(/[\p{L}\p{N}]+/)
+    return none if terms.empty?
 
-    ts_vector_sql = <<~SQL.squish
-      to_tsvector(
-        'english',
-        coalesce(products.name, '') || ' ' ||
-        coalesce(products.brand, '') || ' ' ||
-        coalesce(products.material, '') || ' ' ||
-        coalesce(products.sku, '') || ' ' ||
-        coalesce(products.description, '') || ' ' ||
-        coalesce(subcategories.name, '') || ' ' ||
-        coalesce(categories.name, '')
-      )
-    SQL
+    prefix_query = terms.map { |t| "#{t}:*" }.join(" & ")
+    like = "%#{sanitize_sql_like(q.downcase)}%"
+    matching_subcategories = Subcategory.joins(:category)
+                                        .where("subcategories.name ILIKE :like OR categories.name ILIKE :like OR similarity(subcategories.name, :q) > 0.4 OR similarity(categories.name, :q) > 0.4", like: like, q: q)
+                                        .select(:id)
 
-    where_clauses = [
-      "LOWER(products.name) LIKE :like_q",
-      "LOWER(products.brand) LIKE :like_q",
-      "LOWER(products.material) LIKE :like_q",
-      "LOWER(products.sku) LIKE :like_q",
-      "LOWER(products.description) LIKE :like_q",
-      "LOWER(subcategories.name) LIKE :like_q",
-      "LOWER(categories.name) LIKE :like_q",
-      "word_similarity(LOWER(:raw_q), LOWER(products.name)) > 0.4",
-      "word_similarity(LOWER(:raw_q), LOWER(products.material)) > 0.4",
-      "word_similarity(LOWER(:raw_q), LOWER(coalesce(products.brand, ''))) > 0.45",
-      "word_similarity(LOWER(:raw_q), LOWER(subcategories.name)) > 0.45",
-      "word_similarity(LOWER(:raw_q), LOWER(categories.name)) > 0.45",
-      "#{ts_vector_sql} @@ websearch_to_tsquery('english', :raw_q)"
-    ]
+    where(
+      "products.search_vector @@ to_tsquery('simple', :prefix) OR products.search_vector @@ websearch_to_tsquery('english', :q) " \
+      "OR products.name % :q OR products.subcategory_id IN (:subs)",
+      prefix: prefix_query, q: q, subs: matching_subcategories
+    )
+  end
 
-    binds = { like_q: sanitized_like, raw_q: q }
-    if prefix_tsquery.present?
-      where_clauses << "#{ts_vector_sql} @@ to_tsquery('english', :prefix_q)"
-      binds[:prefix_q] = prefix_tsquery
-    end
+  def self.search_rank_sql(raw_query)
+    q = raw_query.to_s.strip.first(100)
+    prefix = q.downcase.scan(/[\p{L}\p{N}]+/).map { |t| "#{t}:*" }.join(" & ")
+    return sanitize_sql_array(["similarity(products.name, ?)", q]) if prefix.blank?
 
-    joins(subcategory: :category)
-      .where(where_clauses.join(" OR "), binds)
+    sanitize_sql_array(["ts_rank(products.search_vector, to_tsquery('simple', ?)) + similarity(products.name, ?)", prefix, q])
   end
 
   private
 
+  # Slugs are set once and never change with the name, so shared links and search results keep working.
+  # If an admin edits the slug on purpose, the old one keeps redirecting.
   def set_slug
-    return if name.blank?
-    return if slug.present? && !name_changed?
+    return if name.blank? || slug.present?
 
     base_slug = name.to_s.parameterize
     candidate = base_slug
@@ -151,8 +143,17 @@ class Product < ApplicationRecord
     self.slug = candidate
   end
 
+  def remember_old_slug
+    old = slug_in_database
+    return if old.blank?
+
+    ProductSlugRedirect.where(old_slug: slug).delete_all
+    ProductSlugRedirect.find_or_create_by!(old_slug: old) { |r| r.product_id = id }
+  end
+
   def invalidate_catalog_cache
     Rails.cache.delete("catalog/featured_products")
     Rails.cache.delete("catalog/facets")
+    Rails.cache.write("catalog/version", Time.current.to_f)
   end
 end

@@ -32,7 +32,7 @@ class OrderModificationService
           )
         end
 
-        cancelled_value += oi.unit_price.to_d * qty
+        cancelled_value += (oi.paid_amount.to_d / oi.quantity.to_d * qty).round(2)
       end
 
       if order.order_items.reload.all? { |i| i.active_quantity.zero? }
@@ -48,19 +48,19 @@ class OrderModificationService
         visible_to_customer: true
       )
 
-      if order.paid? && cancelled_value > 0
-        # Eligible partial refund amount is difference between paid total and new total
-        paid_total = order.payment_transactions.successful.sum(:amount).to_d
-        already_refunded = order.refunds.where(status: %w[initiated completed]).sum(:amount).to_d
-        refundable_diff = [paid_total - already_refunded - order.total_amount.to_d, 0.to_d].max
-        if refundable_diff > 0.01.to_d
-          RefundService.issue_refund!(
-            order: order,
-            amount: refundable_diff,
-            reason: "Partial cancellation: #{reason}",
-            admin: actor.is_a?(AdminUser) ? actor : nil
-          )
-        end
+    end
+
+    # Refund the difference after the cancellation is committed (gateway call outside the transaction).
+    order.reload
+    if order.online_payment? && %w[paid partially_refunded].include?(order.payment_status) && !order.cancelled?
+      refundable_diff = [RefundService.refundable_balance(order) - order.total_amount.to_d, 0.to_d].max
+      if refundable_diff > 0.01.to_d
+        RefundService.issue_refund!(
+          order: order,
+          amount: refundable_diff,
+          reason: "Partial cancellation: #{reason}",
+          admin: actor.is_a?(AdminUser) ? actor : nil
+        )
       end
     end
 
@@ -91,7 +91,17 @@ class OrderModificationService
         InventoryService.adjust_stock!(variant: oi.variant, delta: delta.abs, movement_type: "cancellation_restoration", reason: "Pre-dispatch quantity decrease (#{order.order_number})", actor: actor, order: order)
       end
 
-      oi.update!(quantity: new_qty)
+      scale = new_qty.to_d / oi.quantity.to_d
+      oi.update!(
+        quantity: new_qty,
+        discount_amount: (oi.discount_amount.to_d * scale).round(2),
+        taxable_value: (oi.taxable_value.to_d * scale).round(2),
+        tax_amount: (oi.tax_amount.to_d * scale).round(2),
+        cgst_amount: (oi.cgst_amount.to_d * scale).round(2),
+        sgst_amount: (oi.sgst_amount.to_d * scale).round(2),
+        igst_amount: (oi.igst_amount.to_d * scale).round(2),
+        paid_amount: (oi.paid_amount.to_d * scale).round(2)
+      )
       recalculate_order_totals!(order)
       order.log_activity!(
         activity_type: "order_edited",
@@ -105,39 +115,27 @@ class OrderModificationService
     order
   end
 
+  # Order-item money columns always describe the full ordered quantity; cancelled units are
+  # removed proportionally, so the discount and GST already agreed for each line never change.
+  # The delivery charge is not re-priced after a partial cancellation.
   def self.recalculate_order_totals!(order)
-    active_items = order.order_items.reload.select { |i| i.active_quantity.positive? }
-    sub = active_items.sum(&:total_price).round(2)
-    gst = GstCalculator.calculate_for_items(
-      items: active_items,
-      shipping_state: order.shipping_address&.state,
-      seller_state: order.seller_state
-    )
+    items = order.order_items.reload.to_a
+    ratio = ->(oi) { oi.quantity.to_i.positive? ? oi.active_quantity.to_d / oi.quantity.to_d : 0.to_d }
+    scaled = ->(attr) { items.sum(0.to_d) { |oi| oi.public_send(attr).to_d * ratio.call(oi) }.round(2) }
 
-    active_items.each do |oi|
-      bd = gst[:items][oi.id]
-      next unless bd
-      oi.update!(
-        cgst_amount: bd[:cgst_amount],
-        sgst_amount: bd[:sgst_amount],
-        igst_amount: bd[:igst_amount],
-        tax_amount: bd[:tax_amount]
-      )
-    end
-
-    settings = BusinessSetting.current
-    shipping = sub > settings.free_shipping_threshold.to_d ? 0.to_d : settings.default_shipping_fee.to_d
-    discount = [order.discount_amount.to_d, sub].min
+    original_discount = items.sum(0.to_d) { |oi| oi.discount_amount.to_d }
+    discount_factor = original_discount.positive? ? scaled.call(:discount_amount) / original_discount : 0.to_d
 
     order.update!(
-      subtotal: sub,
-      tax_amount: gst[:tax_amount],
-      cgst_amount: gst[:cgst_amount],
-      sgst_amount: gst[:sgst_amount],
-      igst_amount: gst[:igst_amount],
-      shipping_amount: shipping,
-      discount_amount: discount,
-      total_amount: [sub + gst[:tax_amount] + shipping - discount - order.automatic_discount_amount.to_d, 0.to_d].max
+      subtotal: items.sum(0.to_d) { |oi| oi.unit_price.to_d * oi.active_quantity }.round(2),
+      discount_amount: (order.discount_amount.to_d * discount_factor).round(2),
+      automatic_discount_amount: (order.automatic_discount_amount.to_d * discount_factor).round(2),
+      taxable_amount: (scaled.call(:taxable_value) + order.shipping_taxable_value.to_d).round(2),
+      tax_amount: (scaled.call(:tax_amount) + order.shipping_tax_amount.to_d).round(2),
+      cgst_amount: (scaled.call(:cgst_amount) + (order.gst_type == "cgst_sgst" ? (order.shipping_tax_amount.to_d / 2).round(2) : 0)).round(2),
+      sgst_amount: (scaled.call(:sgst_amount) + (order.gst_type == "cgst_sgst" ? (order.shipping_tax_amount.to_d - (order.shipping_tax_amount.to_d / 2).round(2)) : 0)).round(2),
+      igst_amount: (scaled.call(:igst_amount) + (order.gst_type == "cgst_sgst" ? 0 : order.shipping_tax_amount.to_d)).round(2),
+      total_amount: (scaled.call(:paid_amount) + order.shipping_amount.to_d).round(2)
     )
   end
 end

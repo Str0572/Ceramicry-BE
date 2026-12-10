@@ -8,6 +8,20 @@ class NotificationMailer < ApplicationMailer
     mail(to: @account.email, subject: "Your Ceramicry password reset OTP")
   end
 
+  def email_verification_otp
+    @account = params[:account]
+    @otp = params[:otp]
+
+    mail(to: @account.email, subject: "Verify your Ceramicry email address")
+  end
+
+  def newsletter_confirmation(subscribe)
+    @subscribe = subscribe
+    @confirm_url = "#{frontend_url}/newsletter/confirm?token=#{subscribe.confirmation_token}"
+    @unsubscribe_url = "#{frontend_url}/newsletter/unsubscribe?token=#{subscribe.unsubscribe_token}"
+    mail(to: subscribe.email, subject: "Confirm your Ceramicry newsletter subscription")
+  end
+
   def order_created(user, order)
     @user = user
     @order = order
@@ -42,5 +56,11 @@ class NotificationMailer < ApplicationMailer
     @message = message
     @action_url = action_url
     mail(to: email, subject: title)
+  end
+
+  private
+
+  def frontend_url
+    ENV.fetch("FRONTEND_URL", "http://localhost:3001").split(",").first.to_s.strip.chomp("/")
   end
 end

@@ -21,7 +21,7 @@ class SupportTicketSerializer < ActiveModel::Serializer
         id: file.id,
         filename: file.filename.to_s,
         content_type: file.content_type,
-        url: Rails.application.routes.url_helpers.rails_blob_url(file, only_path: false)
+        url: file.image? ? ImageUrl.for(file, width: 1600) : Rails.application.routes.url_helpers.rails_blob_url(file, only_path: false)
       }
     end
   end

@@ -2,9 +2,18 @@ require "active_support/core_ext/integer/time"
 
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
-  backend_host = ENV.fetch("BACKEND_BASE_URL", "https://ceramicry.onrender.com")
-  Rails.application.routes.default_url_options[:host] = backend_host
-  config.active_storage.default_url_options = { host: backend_host }
+  # BACKEND_BASE_URL may be a full URL with a trailing slash; only host/protocol are used for links.
+  backend_uri = URI.parse(ENV.fetch("BACKEND_BASE_URL", "https://ceramicry.onrender.com").to_s.strip)
+  backend_url_options = { host: backend_uri.host, protocol: backend_uri.scheme || "https" }
+  backend_url_options[:port] = backend_uri.port if backend_uri.port && ![80, 443].include?(backend_uri.port)
+  Rails.application.routes.default_url_options.merge!(backend_url_options)
+  config.active_storage.default_url_options = backend_url_options
+
+  frontend_origins = ENV.fetch("FRONTEND_URL", "").split(",").map { |u| u.strip.chomp("/") }.reject(&:empty?)
+
+  # WebSockets are only accepted from the storefront.
+  config.action_cable.allowed_request_origins = frontend_origins
+  config.action_cable.url = ENV["ACTION_CABLE_URL"] if ENV["ACTION_CABLE_URL"].present?
 
   # Code is not reloaded between requests.
   config.enable_reloading = false
@@ -76,12 +85,8 @@ Rails.application.configure do
   # Only use :id for inspections in production.
   config.active_record.attributes_for_inspect = [ :id ]
 
-  # Enable DNS rebinding protection and other `Host` header attacks.
-  # config.hosts = [
-  #   "example.com",     # Allow requests from example.com
-  #   /.*\.example\.com/ # Allow requests from subdomains like `www.example.com`
-  # ]
-  #
-  # Skip DNS rebinding protection for the default health check endpoint.
-  # config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  # Host header protection: only the API's own domain(s). Extra hosts can be added with
+  # ALLOWED_HOSTS="api.example.com,www.example.com".
+  config.hosts = ([backend_uri.host] + ENV.fetch("ALLOWED_HOSTS", "").split(",").map(&:strip)).compact_blank.uniq
+  config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
 end

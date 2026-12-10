@@ -1,7 +1,7 @@
 ActiveAdmin.register Order do
-  permit_params :account_id, :shipping_address_id, :billing_address_id, :status,
-                :payment_status, :payment_method, :notes, :shipped_at, :delivered_at, :cancelled_at,
-                :estimated_delivery, :shipping_cost_actual
+  # Status, payment status, customer and addresses can only change through the
+  # member actions below, so the state machine, inventory and invoice rules always run.
+  permit_params :notes, :estimated_delivery, :shipping_cost_actual
 
   includes :account, :shiprocket_shipment, :shipping_address
 
@@ -244,12 +244,7 @@ ActiveAdmin.register Order do
 
   form do |f|
     f.inputs "Order Details" do
-      f.input :account, as: :select, collection: Account.all.map { |a| [a.full_name, a.id] }
-      f.input :shipping_address, as: :select, collection: Address.all.map { |a| [a.full_address, a.id] }
-      f.input :billing_address, as: :select, collection: Address.all.map { |a| [a.full_address, a.id] }
-      f.input :status, input_html: { disabled: true }
-      f.input :payment_status, as: :select, collection: Order.payment_statuses.keys.map { |s| [s.humanize, s] }
-      f.input :payment_method, input_html: { disabled: true }
+      li "Order #{f.object.order_number}: status #{f.object.status.humanize}, payment #{f.object.payment_status.humanize}. Use the action buttons on the order page to change status."
       f.input :shipping_cost_actual, hint: "Actual courier shipping expense for P&L"
       f.input :notes, as: :text
       f.input :estimated_delivery, as: :datetime_picker
@@ -259,7 +254,7 @@ ActiveAdmin.register Order do
 
   filter :order_number
   filter :invoice_number
-  filter :account, as: :select, collection: -> { Account.all.map { |a| [a.full_name, a.id] } }
+  filter :account_email, as: :string, label: "Customer email"
   filter :status, as: :select, collection: -> { Order.statuses.keys.map { |s| [s.humanize, s] } }
   filter :shipment_status
   filter :payment_status, as: :select, collection: -> { Order.payment_statuses.keys.map { |s| [s.humanize, s] } }
@@ -272,7 +267,7 @@ ActiveAdmin.register Order do
     scope s, -> { where(status: s) }
   end
 
-  action_item :download_invoice, only: :show do
+  action_item :download_invoice, only: :show, if: -> { resource.invoice_number.present? } do
     link_to "Download Tax Invoice PDF", download_invoice_admin_order_path(resource)
   end
 
@@ -313,6 +308,10 @@ ActiveAdmin.register Order do
   end
 
   member_action :download_invoice, method: :get do
+    if resource.invoice_number.blank?
+      redirect_to resource_path, alert: "The tax invoice is issued when the order is marked shipped." and return
+    end
+
     pdf = InvoicePdfService.generate_invoice_pdf(resource)
     send_data pdf, filename: "invoice-#{resource.order_number}.pdf", type: "application/pdf", disposition: "attachment"
   end

@@ -1,6 +1,7 @@
 ActiveAdmin.register BusinessSetting do
   menu parent: "Security & Compliance", priority: 1
   actions :index, :show, :edit, :update
+  config.filters = false
 
   permit_params :business_name, :legal_name, :address, :state, :pincode, :gstin, :pan, :cin,
                 :support_email, :support_phone, :grievance_officer_name, :grievance_officer_email,
@@ -18,6 +19,44 @@ ActiveAdmin.register BusinessSetting do
     column :free_shipping_threshold
     column :default_shipping_fee
     actions
+  end
+
+  form do |f|
+    f.semantic_errors
+    f.inputs "Business & GST" do
+      f.input :business_name
+      f.input :legal_name
+      f.input :address, as: :text, input_html: { rows: 3 }
+      f.input :state, as: :select, collection: GstStateCodes.state_names, hint: "Seller state decides CGST+SGST vs IGST"
+      f.input :pincode
+      f.input :gstin, hint: "15-character GSTIN; checksum is validated"
+      f.input :pan
+      f.input :cin
+      f.input :invoice_prefix, hint: "Max 5 characters so invoice numbers stay within 16 characters (Rule 46)"
+      f.input :credit_note_prefix, hint: "Max 5 characters"
+    end
+    f.inputs "Support & grievance officer" do
+      f.input :support_email
+      f.input :support_phone
+      f.input :grievance_officer_name
+      f.input :grievance_officer_email
+      f.input :grievance_officer_phone
+    end
+    f.inputs "Shipping & operations" do
+      f.input :free_shipping_threshold, min: 0, step: 0.01
+      f.input :default_shipping_fee, min: 0, step: 0.01, hint: "Charged inclusive of GST"
+      f.input :default_processing_days
+      f.input :dispatch_cutoff_hour
+      f.input :abandoned_cart_hours
+    end
+    f.inputs "Marketing & notifications" do
+      f.input :ga4_measurement_id
+      f.input :meta_pixel_id
+      f.input :google_ads_id
+      f.input :email_enabled
+      f.input :push_enabled
+    end
+    f.actions
   end
 
   after_save do |setting|
@@ -135,7 +174,7 @@ ActiveAdmin.register_page "System Health & Monitoring" do
     db_ok = ActiveRecord::Base.connection.active? rescue false
     failed_jobs = SolidQueue::FailedExecution.includes(:job).order(created_at: :desc).limit(20) rescue []
     failed_webhooks = WebhookEvent.where(status: "failed").recent.limit(15)
-    failed_notifications = NotificationDeliveryLog.where(status: "failed").recent.limit(15)
+    failed_notifications = NotificationDeliveryLog.where(status: "failed").order(created_at: :desc).limit(15)
 
     panel "Environment & Service Status" do
       para "Database: #{db_ok ? 'CONNECTED' : 'ERROR'}"

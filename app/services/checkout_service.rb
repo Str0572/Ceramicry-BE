@@ -1,9 +1,20 @@
+require "digest"
+
 class CheckoutService
   include ActiveModel::Model
   include ActiveModel::Attributes
 
-  FREE_SHIPPING_THRESHOLD = 10_000.to_d
-  FLAT_SHIPPING_FEE = 199.to_d
+  # Errors whose message is safe to show to the customer.
+  class CheckoutError < StandardError
+    attr_reader :code
+
+    def initialize(message, code: "checkout_failed")
+      super(message)
+      @code = code
+    end
+  end
+
+  ORDER_NUMBER_ATTEMPTS = 5
 
   attribute :account_id, :integer
   attribute :shipping_address_id, :integer
@@ -11,187 +22,251 @@ class CheckoutService
   attribute :payment_method, :string
   attribute :notes, :string
   attribute :offer_code, :string
-  attribute :order_number, :string
   attribute :marketing_campaign_id, :integer
+  attribute :idempotency_key, :string
 
   validates :account_id, :shipping_address_id, :billing_address_id, presence: true
-  validates :payment_method, inclusion: { in: Order.payment_methods.keys }, allow_blank: true
+  validates :payment_method, inclusion: { in: Order.payment_methods.keys }
+  validates :notes, length: { maximum: 500 }, allow_blank: true
   validate :validate_entities_and_stock
+
+  attr_reader :order, :error_code
 
   def initialize(attributes = {})
     super
+    self.payment_method = payment_method.presence || "cash_on_delivery"
     @account = Account.find_by(id: account_id) if account_id.present?
     @shipping_address = @account&.addresses&.find_by(id: shipping_address_id) if shipping_address_id.present?
     @billing_address = @account&.addresses&.find_by(id: billing_address_id) if billing_address_id.present?
-    @offer = Offer.find_by(code: offer_code.to_s.strip.upcase) if offer_code.present?
-    @order_number = attributes[:order_number]
+    code = offer_code.presence || @account&.cart&.offer_code
+    @offer = Offer.find_by(code: code.to_s.strip.upcase) if code.present?
+  end
+
+  def self.cart_signature(account:, shipping_address_id:, billing_address_id:, offer_code:)
+    items = account.cart&.cart_items&.order(:variant_id)&.pluck(:variant_id, :qty) || []
+    Digest::SHA256.hexdigest([items, shipping_address_id.to_i, billing_address_id.to_i, offer_code.to_s.upcase].to_json)
+  end
+
+  def pricing
+    @pricing ||= OrderPricing.new(items: cart_items, shipping_address: @shipping_address, offer: @offer, account: @account)
   end
 
   def preview_summary
     return nil unless valid?
 
-    items = cart_items
-    sub = cart_subtotal(items)
-    gst = GstCalculator.calculate_for_items(items: items, shipping_state: @shipping_address&.state)
-    shipping = calculate_shipping(sub)
-    discount = calculate_discount(sub, items)
-    auto_discount = calculate_automatic_discount(items, discount)
-    total = [gst[:taxable_subtotal] + gst[:tax_amount] + shipping - discount - auto_discount, 0.to_d].max.round(2)
-
-    {
-      items: items,
-      subtotal: sub.to_f.round(2),
-      tax_amount: gst[:tax_amount].to_f.round(2),
-      cgst_amount: gst[:cgst_amount].to_f.round(2),
-      sgst_amount: gst[:sgst_amount].to_f.round(2),
-      igst_amount: gst[:igst_amount].to_f.round(2),
-      gst_type: gst[:gst_type],
-      place_of_supply: gst[:place_of_supply],
-      shipping_amount: shipping.to_f.round(2),
-      discount_amount: discount.to_f.round(2),
-      automatic_discount_amount: auto_discount.to_f.round(2),
-      total_amount: total.to_f.round(2)
-    }
+    pricing.summary.merge(
+      items: cart_items,
+      estimated_delivery: estimated_delivery&.to_date,
+      estimated_delivery_label: serviceability[:estimated_delivery_label],
+      cod_available: cod_available?
+    )
+  rescue OrderPricing::PricingError => e
+    errors.add(:base, e.message)
+    nil
   end
 
   def call
+    # A retried request (double click, flaky network) returns the order it already created.
+    if idempotency_key.present? && @account && (existing = @account.orders.find_by(checkout_idempotency_key: idempotency_key))
+      @order = existing
+      @replayed = true
+      return @order
+    end
+
     return false unless valid?
 
-    method = payment_method.presence || "cash_on_delivery"
-
     ActiveRecord::Base.transaction do
-      items = cart_items.to_a
-      raise "Cart is empty" if items.empty?
+      @account.cart.lock!
+      items = @account.cart.cart_items.includes(:variant, product: { subcategory: :category }).to_a
+      raise CheckoutError.new("Your cart is empty", code: "cart_empty") if items.empty?
 
-      variant_ids = items.filter_map(&:variant_id).uniq.sort
-      locked_variants = Variant.lock.where(id: variant_ids).index_by(&:id)
-
+      locked_variants = Variant.lock.where(id: items.filter_map(&:variant_id).uniq.sort).index_by(&:id)
       items.each do |cart_item|
         variant = locked_variants[cart_item.variant_id]
-        if variant.nil? || variant.deleted? || cart_item.product.nil? || cart_item.product.deleted? || !cart_item.product.active?
-          raise "#{cart_item.product&.name || 'Item'} is no longer available"
+        product = cart_item.product
+        if variant.nil? || variant.deleted? || product.nil? || product.deleted? || !product.active?
+          raise CheckoutError.new("#{product&.name || 'An item'} is no longer available", code: "item_unavailable")
         end
         if variant.available_quantity < cart_item.qty
-          raise "Insufficient stock for #{cart_item.product.name} (#{variant.sku}). Available: #{variant.available_quantity}"
+          raise CheckoutError.new("Only #{variant.available_quantity} unit(s) of #{product.name} are available", code: "insufficient_stock")
         end
       end
 
-      sub = cart_subtotal(items)
-      gst = GstCalculator.calculate_for_items(items: items, shipping_state: @shipping_address&.state)
-      shipping = calculate_shipping(sub)
-      discount = 0.to_d
-
-      if @offer
-        @offer.with_lock do
-          unless @offer.valid_for?(@account, sub, cart_items: items)
-            raise "Offer code #{@offer.code} is no longer valid"
-          end
-          discount = @offer.apply_discount(sub, cart_items: items)
-        end
+      @offer&.lock!
+      if @offer && (reason = @offer.rejection_reason(@account, items.sum { |i| i.variant.price.to_d * i.qty }, cart_items: items))
+        raise CheckoutError.new(reason, code: "coupon_not_applicable")
       end
 
-      auto_discount = calculate_automatic_discount(items, discount)
-      total = [gst[:taxable_subtotal] + gst[:tax_amount] + shipping - discount - auto_discount, 0.to_d].max.round(2)
+      calc = OrderPricing.new(items: items, shipping_address: @shipping_address, offer: @offer, account: @account)
+      @order = create_order!(calc)
 
-      @order = Order.create!(
-        account: @account,
-        shipping_address: @shipping_address,
-        billing_address: @billing_address,
-        payment_method: method,
-        notes: notes,
-        subtotal: sub,
-        tax_amount: gst[:tax_amount],
-        cgst_amount: gst[:cgst_amount],
-        sgst_amount: gst[:sgst_amount],
-        igst_amount: gst[:igst_amount],
-        gst_type: gst[:gst_type],
-        place_of_supply: gst[:place_of_supply],
-        seller_state: gst[:seller_state],
-        shipping_amount: shipping,
-        discount_amount: discount,
-        automatic_discount_amount: auto_discount,
-        offer: @offer,
-        marketing_campaign_id: marketing_campaign_id,
-        total_amount: total,
-        order_number: @order_number
-      )
-
-      if @offer
-        OfferUsage.create!(offer: @offer, account: @account, order: @order, used_at: Time.current)
-      end
+      OfferUsage.create!(offer: @offer, account: @account, order: @order, used_at: Time.current) if @offer && calc.coupon_discount.positive?
 
       items.each do |cart_item|
+        line = calc.line_for(cart_item)
         variant = locked_variants[cart_item.variant_id]
-        unit_price = variant.price.to_d
-        line_total = (unit_price * cart_item.qty).round(2)
-        bd = gst[:items][cart_item.id] || {}
-
         OrderItem.create!(
           order: @order,
           product: cart_item.product,
           variant: variant,
           quantity: cart_item.qty,
-          unit_price: unit_price,
-          total_price: line_total,
-          tax_rate: cart_item.product.tax_rate.to_d,
-          tax_amount: bd[:tax_amount] || 0.to_d,
-          cgst_amount: bd[:cgst_amount] || 0.to_d,
-          sgst_amount: bd[:sgst_amount] || 0.to_d,
-          igst_amount: bd[:igst_amount] || 0.to_d,
-          tax_inclusive: bd[:tax_inclusive] || false,
-          hsn_code: bd[:hsn_code] || cart_item.product.hsn_code,
+          unit_price: line.unit_price,
+          total_price: line.gross,
+          tax_rate: line.tax_rate,
+          tax_inclusive: line.tax_inclusive,
+          hsn_code: line.hsn_code,
+          discount_amount: line.discount,
+          taxable_value: line.taxable_value,
+          tax_amount: line.tax_amount,
+          cgst_amount: line.cgst_amount,
+          sgst_amount: line.sgst_amount,
+          igst_amount: line.igst_amount,
+          paid_amount: line.paid_amount,
           unit_cost: variant.cost_price
         )
       end
 
-      if method == "online_payment" && total > 0
-        # Reserve stock atomically until Cashfree confirmation/webhook or 15-min expiry
+      if online_payment? && @order.total_amount.positive?
+        # Stock is held for 15 minutes; the cart stays intact until payment is confirmed.
         InventoryReservationService.reserve_for_order!(account: @account, order: @order, items: items)
         PaymentLedgerService.record_initiated!(order: @order, gateway: "cashfree", idempotency_key: "init_#{@order.order_number}")
       else
         InventoryService.deduct_for_order!(order: @order, items: items, actor: @account)
-        if method == "cash_on_delivery"
-          CodCollection.create!(
-            order: @order,
-            expected_amount: @order.total_amount,
-            status: "pending"
-          )
-        end
-        @order.assign_invoice_number!
+        CodCollection.create!(order: @order, expected_amount: @order.total_amount, status: "pending") if cash_on_delivery?
+        clear_cart!
       end
 
       @account.update_column(:last_order_at, Time.current)
       AbandonedCartEvent.where(cart_id: @account.cart.id, status: %w[detected reminded])
                         .update_all(status: "recovered", recovered_at: Time.current, recovered_order_id: @order.id)
-      @account.cart.clear
     end
 
-    if @order
-      NotificationMailer.order_created(@account, @order).deliver_later if @account.email.present?
-      NotificationService.notify(
-        account: @account,
-        event_type: "order_placed",
-        title: "Order ##{@order.order_number} Placed",
-        message: "Thank you for your order of ₹#{@order.total_amount}.",
-        notifiable: @order,
-        action_url: "/orders/#{@order.order_number}",
-        idempotency_key: "order_placed_#{@order.id}"
-      )
-    end
+    notify_order_placed
     @order
-  rescue => e
-    errors.add(:base, e.message)
-    false
+  rescue CheckoutError => e
+    fail_with(e.message, e.code)
+  rescue InventoryReservationService::InsufficientStockError, InventoryService::InsufficientStockError => e
+    fail_with(e.message, "insufficient_stock")
+  rescue OrderPricing::PricingError => e
+    fail_with(e.message, "pricing_error")
+  rescue ActiveRecord::RecordInvalid => e
+    Rails.logger.error("[Checkout] validation failed: #{e.record.class} #{e.record.errors.full_messages.join(', ')}")
+    fail_with("We could not place your order. Please review your cart and try again.", "order_invalid")
+  rescue StandardError => e
+    Rails.logger.error("[Checkout] #{e.class}: #{e.message}\n#{e.backtrace&.first(6)&.join("\n")}")
+    Sentry.capture_exception(e) if defined?(Sentry) && Sentry.initialized?
+    fail_with("We could not place your order right now. Please try again in a moment.", "checkout_failed")
   end
 
-  def order
-    @order
+  def replayed?
+    !!@replayed
   end
 
   private
 
+  def online_payment?
+    payment_method == "online_payment"
+  end
+
+  def cash_on_delivery?
+    payment_method == "cash_on_delivery"
+  end
+
+  def fail_with(message, code)
+    @order = nil
+    @error_code = code
+    errors.add(:base, message)
+    false
+  end
+
+  def create_order!(calc)
+    attempts = 0
+    begin
+      attempts += 1
+      Order.transaction(requires_new: true) do
+        Order.create!(
+          calc.order_attributes.merge(
+            account: @account,
+            shipping_address: @shipping_address,
+            billing_address: @billing_address,
+            buyer_gstin: @billing_address.gstin,
+            buyer_legal_name: @billing_address.company_name,
+            payment_method: payment_method,
+            status: online_payment? ? "pending_payment" : "pending",
+            notes: notes,
+            offer: calc.coupon_discount.positive? ? @offer : nil,
+            marketing_campaign_id: valid_campaign_id,
+            checkout_idempotency_key: idempotency_key.presence,
+            cart_signature: self.class.cart_signature(account: @account, shipping_address_id: shipping_address_id,
+                                                      billing_address_id: billing_address_id, offer_code: @offer&.code),
+            estimated_delivery: estimated_delivery
+          )
+        )
+      end
+    rescue ActiveRecord::RecordNotUnique => e
+      raise if e.message.include?("idempotency") || attempts >= ORDER_NUMBER_ATTEMPTS
+
+      retry
+    end
+  end
+
+  def clear_cart!
+    @account.cart.cart_items.delete_all
+    @account.cart.update_columns(offer_code: nil, updated_at: Time.current)
+  end
+
+  def valid_campaign_id
+    return nil if marketing_campaign_id.blank?
+
+    MarketingCampaign.currently_active.where(id: marketing_campaign_id).pick(:id)
+  end
+
+  def estimated_delivery
+    return nil unless @shipping_address
+
+    date = serviceability[:estimated_delivery_to]
+    date.present? ? Time.zone.parse(date.to_s) : nil
+  rescue ArgumentError
+    nil
+  end
+
+  def serviceability
+    return {} unless @shipping_address
+
+    @serviceability ||= PincodeServiceabilityService.check(pincode: @shipping_address.pincode, cod: cash_on_delivery?) || {}
+  rescue StandardError => e
+    Rails.logger.warn("[Checkout] serviceability lookup failed: #{e.message}")
+    @serviceability = {}
+  end
+
+  def cod_available?
+    pin = @shipping_address && ServiceablePincode.find_by(pincode: @shipping_address.pincode)
+    pin.nil? ? true : pin.cod_available?
+  end
+
+  def notify_order_placed
+    return unless @order
+
+    NotificationMailer.order_created(@account, @order).deliver_later if @account.email.present?
+    NotificationService.notify(
+      account: @account,
+      event_type: "order_placed",
+      title: "Order ##{@order.order_number} Placed",
+      message: "Thank you for your order of ₹#{@order.total_amount}.",
+      notifiable: @order,
+      action_url: "/orders/#{@order.order_number}",
+      idempotency_key: "order_placed_#{@order.id}"
+    )
+  end
+
   def validate_entities_and_stock
     errors.add(:account_id, "is invalid") unless @account&.active_session_allowed?
+    return unless @account
+
+    unless @account.email_verified?
+      errors.add(:base, "Please verify your email address before placing an order.")
+      @error_code = "email_not_verified"
+    end
     errors.add(:shipping_address_id, "does not belong to your account") unless @shipping_address
     errors.add(:billing_address_id, "does not belong to your account") unless @billing_address
 
@@ -205,7 +280,7 @@ class CheckoutService
       pin_rec = ServiceablePincode.find_by(pincode: @shipping_address.pincode)
       if pin_rec.nil? || !pin_rec.serviceable?
         errors.add(:shipping_address_id, "pincode #{@shipping_address.pincode} is not currently serviceable")
-      elsif (payment_method.presence || "cash_on_delivery") == "cash_on_delivery" && !pin_rec.cod_available?
+      elsif cash_on_delivery? && !pin_rec.cod_available?
         errors.add(:payment_method, "Cash on Delivery is not available for pincode #{@shipping_address.pincode}")
       end
     end
@@ -218,8 +293,13 @@ class CheckoutService
       end
     end
 
-    if offer_code.present? && (@offer.nil? || !@offer.valid_for?(@account, cart_subtotal(items), cart_items: items))
-      errors.add(:offer_code, "is invalid or no longer applicable")
+    requested_code = offer_code.presence || @account.cart&.offer_code
+    if requested_code.present?
+      if @offer.nil?
+        errors.add(:offer_code, "is invalid")
+      elsif (reason = @offer.rejection_reason(@account, items.sum { |i| (i.variant&.price || 0).to_d * i.qty }, cart_items: items))
+        errors.add(:base, reason)
+      end
     end
   end
 
@@ -228,48 +308,7 @@ class CheckoutService
 
     @cart_items ||= @account.cart.cart_items.includes(
       :variant,
-      {
-        product: [
-          :product_features,
-          :product_specifications,
-          :product_includes,
-          { reviews: :account },
-          { subcategory: :category },
-          { variants: { product_images_attachments: :blob } }
-        ]
-      }
+      product: [{ subcategory: :category }, { variants: { product_images_attachments: :blob } }]
     ).to_a
-  end
-
-  def cart_subtotal(items = cart_items)
-    items.sum { |item| (item.variant&.price || 0).to_d * item.qty }
-  end
-
-  def calculate_shipping(sub)
-    settings = BusinessSetting.current
-    threshold = settings.free_shipping_threshold.to_d
-    return 0.to_d if sub > threshold
-
-    if @shipping_address
-      pin_rec = ServiceablePincode.find_by(pincode: @shipping_address.pincode)
-      return pin_rec.shipping_charge_override.to_d if pin_rec&.shipping_charge_override.present?
-    end
-
-    settings.default_shipping_fee.to_d
-  end
-
-  def calculate_discount(sub, items = cart_items)
-    return 0.to_d unless @offer && @offer.valid_for?(@account, sub, cart_items: items)
-
-    @offer.apply_discount(sub, cart_items: items)
-  end
-
-  def calculate_automatic_discount(items, coupon_discount)
-    return 0.to_d if coupon_discount > 0 && @offer && !@offer.stackable?
-
-    sub = cart_subtotal(items)
-    remaining = [sub - coupon_discount, 0.to_d].max
-    best = AutomaticDiscount.currently_active.map { |ad| ad.compute_discount_for(items) }.max || 0.to_d
-    [best, remaining].min.round(2)
   end
 end

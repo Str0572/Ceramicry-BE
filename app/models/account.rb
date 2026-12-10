@@ -3,8 +3,16 @@ class Account < ApplicationRecord
   acts_as_paranoid
 
   encrypts :otp_pin
+  encrypts :email_verification_otp
 
-  has_many :addresses, dependent: :destroy
+  LOGIN_LOCK_THRESHOLD = 10
+  MAX_LOGIN_LOCK = 60.minutes
+  EMAIL_OTP_TTL = 10.minutes
+  EMAIL_OTP_MAX_ATTEMPTS = 5
+
+  # Archived addresses stay attached to past orders but are hidden from the customer.
+  has_many :addresses, -> { where(archived_at: nil) }, dependent: :destroy
+  has_many :all_addresses, class_name: "Address", dependent: :destroy
   has_one :cart, dependent: :destroy
   has_many :cart_items, through: :cart
   has_many :orders
@@ -24,7 +32,7 @@ class Account < ApplicationRecord
   before_validation :normalize_fields
 
   validates :full_name, presence: true, length: { minimum: 2, maximum: 80 }
-  validates :full_name, format: { with: /\A[a-zA-Z ]+\z/, message: "only allows letters and spaces" }
+  validates :full_name, format: { with: /\A[\p{L}\p{M}][\p{L}\p{M} .'\-]*\z/u, message: "may only contain letters, spaces, apostrophes, dots and hyphens" }
   validates :email, presence: true, uniqueness: { case_sensitive: false, conditions: -> { where(deleted_at: nil) } }, format: { with: URI::MailTo::EMAIL_REGEXP }
   validates :mobile, format: { with: /\A[+]?[0-9]{10,15}\z/, message: "must be a valid 10 to 15 digit phone number" }, allow_blank: true
 
@@ -38,7 +46,6 @@ class Account < ApplicationRecord
 
   after_create :create_default_cart
   after_create :create_default_notification_preference
-  after_update :create_default_cart
   after_create_commit :send_account_created_email
   after_update_commit :send_password_updated_email, if: :saved_change_to_password_digest?
 
@@ -48,6 +55,59 @@ class Account < ApplicationRecord
 
   def active_session_allowed?
     status? && deleted_at.nil? && anonymized_at.nil?
+  end
+
+  def email_verified?
+    email_verified_at.present?
+  end
+
+  def login_locked?
+    login_locked_until.present? && login_locked_until > Time.current
+  end
+
+  # Progressive lock: after 10 failures the account is locked for 1 min, then 2, 4 ... up to 60 min.
+  def register_failed_login!
+    attempts = failed_login_attempts.to_i + 1
+    lock_until = nil
+    if attempts >= LOGIN_LOCK_THRESHOLD
+      minutes = 2**(attempts - LOGIN_LOCK_THRESHOLD)
+      lock_until = [minutes.minutes, MAX_LOGIN_LOCK].min.from_now
+    end
+    update_columns(failed_login_attempts: attempts, login_locked_until: lock_until)
+  end
+
+  def reset_failed_logins!
+    return if failed_login_attempts.zero? && login_locked_until.nil?
+
+    update_columns(failed_login_attempts: 0, login_locked_until: nil)
+  end
+
+  # Generates and emails a fresh 6-digit email verification code.
+  def send_email_verification!
+    otp = SecureRandom.random_number(100_000..999_999).to_s
+    update_columns(
+      email_verification_otp: otp, # update_columns encrypts via the attribute type
+      email_verification_sent_at: Time.current,
+      email_verification_attempts: 0
+    )
+    NotificationMailer.with(account: self, otp: otp).email_verification_otp.deliver_later
+    otp
+  end
+
+  def confirm_email_verification!(code)
+    return :already_verified if email_verified?
+    return :locked if email_verification_attempts >= EMAIL_OTP_MAX_ATTEMPTS
+    return :expired if email_verification_otp.blank? || email_verification_sent_at.blank? || email_verification_sent_at < EMAIL_OTP_TTL.ago
+
+    stored = email_verification_otp.to_s
+    provided = code.to_s.strip
+    if stored.bytesize == provided.bytesize && ActiveSupport::SecurityUtils.secure_compare(stored, provided)
+      update_columns(email_verified_at: Time.current, email_verification_otp: nil, email_verification_attempts: 0)
+      :verified
+    else
+      update_columns(email_verification_attempts: email_verification_attempts + 1)
+      :invalid
+    end
   end
 
   def revoke_all_tokens!
@@ -132,6 +192,7 @@ class Account < ApplicationRecord
 
   def send_account_created_email
     NotificationMailer.account_created(self).deliver_later
+    send_email_verification! unless email_verified?
   end
 
   def send_password_updated_email

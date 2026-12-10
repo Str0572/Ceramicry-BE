@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_090300) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -54,6 +54,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.datetime "last_order_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "email_verified_at"
+    t.string "email_verification_otp"
+    t.datetime "email_verification_sent_at"
+    t.integer "email_verification_attempts", default: 0, null: false
+    t.integer "failed_login_attempts", default: 0, null: false
+    t.datetime "login_locked_until"
     t.index ["deleted_at"], name: "index_accounts_on_deleted_at"
     t.index ["email"], name: "index_accounts_on_email", unique: true, where: "(deleted_at IS NULL)"
     t.index ["reset_password_token"], name: "index_accounts_on_reset_password_token", unique: true
@@ -101,6 +107,11 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.boolean "is_default", default: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "gstin"
+    t.string "company_name"
+    t.string "state_code", limit: 2
+    t.datetime "archived_at"
+    t.index ["account_id", "archived_at"], name: "index_addresses_on_account_id_and_archived_at"
     t.index ["account_id", "is_default"], name: "index_addresses_on_account_id_and_is_default"
     t.index ["account_id"], name: "index_addresses_on_account_id"
   end
@@ -235,6 +246,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.bigint "account_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "offer_code"
     t.index ["account_id"], name: "index_carts_on_account_id"
   end
 
@@ -299,6 +311,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.datetime "issued_at", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "line_items", default: [], null: false
     t.index ["credit_note_number"], name: "index_credit_notes_on_credit_note_number", unique: true
     t.index ["order_id"], name: "index_credit_notes_on_order_id"
     t.index ["refund_id"], name: "index_credit_notes_on_refund_id"
@@ -495,6 +508,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.jsonb "eligible_account_ids", default: [], null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "is_public", default: true, null: false
+    t.integer "offer_usages_count", default: 0, null: false
     t.index ["code"], name: "index_offers_on_code", unique: true
   end
 
@@ -535,6 +550,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.decimal "tax_rate", precision: 5, scale: 2, default: "0.0", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.decimal "discount_amount", precision: 10, scale: 2, default: "0.0", null: false
+    t.decimal "taxable_value", precision: 10, scale: 2, default: "0.0", null: false
+    t.decimal "paid_amount", precision: 10, scale: 2, default: "0.0", null: false
     t.index ["order_id", "product_id", "variant_id"], name: "index_order_items_on_order_product_variant", unique: true
     t.index ["order_id"], name: "index_order_items_on_order_id"
     t.index ["product_id"], name: "index_order_items_on_product_id"
@@ -603,6 +621,16 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.datetime "estimated_delivery"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.decimal "taxable_amount", precision: 10, scale: 2, default: "0.0", null: false
+    t.decimal "shipping_taxable_value", precision: 10, scale: 2, default: "0.0", null: false
+    t.decimal "shipping_tax_amount", precision: 10, scale: 2, default: "0.0", null: false
+    t.decimal "shipping_tax_rate", precision: 5, scale: 2, default: "0.0", null: false
+    t.string "place_of_supply_code", limit: 2
+    t.string "buyer_gstin"
+    t.string "buyer_legal_name"
+    t.string "checkout_idempotency_key"
+    t.string "cart_signature"
+    t.index ["account_id", "checkout_idempotency_key"], name: "index_orders_on_account_and_idempotency_key", unique: true, where: "(checkout_idempotency_key IS NOT NULL)"
     t.index ["account_id"], name: "index_orders_on_account_id"
     t.index ["billing_address_id"], name: "index_orders_on_billing_address_id"
     t.index ["created_at"], name: "index_orders_on_created_at"
@@ -679,6 +707,15 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.index ["product_id"], name: "index_product_includes_on_product_id"
   end
 
+  create_table "product_slug_redirects", force: :cascade do |t|
+    t.bigint "product_id", null: false
+    t.string "old_slug", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["old_slug"], name: "index_product_slug_redirects_on_old_slug", unique: true
+    t.index ["product_id"], name: "index_product_slug_redirects_on_product_id"
+  end
+
   create_table "product_specifications", force: :cascade do |t|
     t.bigint "product_id", null: false
     t.string "key"
@@ -711,7 +748,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.datetime "deleted_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index "to_tsvector('english'::regconfig, (((((((((COALESCE(name, ''::character varying))::text || ' '::text) || (COALESCE(brand, ''::character varying))::text) || ' '::text) || (COALESCE(material, ''::character varying))::text) || ' '::text) || (COALESCE(sku, ''::character varying))::text) || ' '::text) || COALESCE(description, ''::text)))", name: "index_products_on_search_vector", using: :gin
+    t.decimal "rating_average", precision: 3, scale: 2, default: "0.0", null: false
+    t.integer "reviews_count", default: 0, null: false
+    t.virtual "search_vector", type: :tsvector, as: "((setweight(to_tsvector('simple'::regconfig, (COALESCE(name, ''::character varying))::text), 'A'::\"char\") || setweight(to_tsvector('simple'::regconfig, (((((COALESCE(brand, ''::character varying))::text || ' '::text) || (COALESCE(material, ''::character varying))::text) || ' '::text) || (COALESCE(sku, ''::character varying))::text)), 'B'::\"char\")) || setweight(to_tsvector('english'::regconfig, COALESCE(description, ''::text)), 'C'::\"char\"))", stored: true
+    t.index ["active", "deleted_at", "is_featured", "created_at"], name: "index_products_on_listing"
     t.index ["active"], name: "index_products_on_active"
     t.index ["brand"], name: "index_products_on_brand_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["deleted_at"], name: "index_products_on_deleted_at"
@@ -719,6 +759,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.index ["is_featured"], name: "index_products_on_is_featured"
     t.index ["material"], name: "index_products_on_material_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["name"], name: "index_products_on_name_trgm", opclass: :gin_trgm_ops, using: :gin
+    t.index ["search_vector"], name: "index_products_on_generated_search_vector", using: :gin
     t.index ["sku"], name: "index_products_on_sku", unique: true
     t.index ["sku"], name: "index_products_on_sku_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["slug"], name: "index_products_on_slug", unique: true
@@ -841,6 +882,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.datetime "updated_at", null: false
     t.index ["account_id", "product_id"], name: "index_reviews_on_account_id_and_product_id", unique: true
     t.index ["account_id"], name: "index_reviews_on_account_id"
+    t.index ["product_id", "hidden", "created_at"], name: "index_reviews_on_product_visible_recent"
     t.index ["product_id"], name: "index_reviews_on_product_id"
   end
 
@@ -1202,7 +1244,14 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
     t.string "email"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "confirmation_token"
+    t.datetime "confirmation_sent_at"
+    t.datetime "confirmed_at"
+    t.string "unsubscribe_token"
+    t.datetime "unsubscribed_at"
+    t.index ["confirmation_token"], name: "index_subscribes_on_confirmation_token", unique: true
     t.index ["email"], name: "index_subscribes_on_email", unique: true
+    t.index ["unsubscribe_token"], name: "index_subscribes_on_unsubscribe_token", unique: true
   end
 
   create_table "support_ticket_messages", force: :cascade do |t|
@@ -1333,6 +1382,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_130004) do
   add_foreign_key "payment_transactions", "orders"
   add_foreign_key "product_features", "products"
   add_foreign_key "product_includes", "products"
+  add_foreign_key "product_slug_redirects", "products"
   add_foreign_key "product_specifications", "products"
   add_foreign_key "products", "subcategories"
   add_foreign_key "recently_viewed_products", "accounts"

@@ -3,23 +3,20 @@ module Api
     skip_before_action :authenticate_request
 
     def check
-      product = Product.active.find_by(slug: params[:product_slug]) if params[:product_slug].present?
-      cod = ActiveModel::Type::Boolean.new.cast(params.fetch(:cod, true))
-      weight = params[:weight].present? ? params[:weight].to_f : 0.5
+      unless params[:pincode].to_s.match?(/\A\d{6}\z/)
+        return render_error("Please enter a valid 6-digit pincode", code: "invalid_pincode", field: "pincode")
+      end
 
+      product = Product.active.find_by(slug: params[:product_slug]) if params[:product_slug].present?
       result = PincodeServiceabilityService.check(
         pincode: params[:pincode],
         product: product,
-        cod: cod,
-        weight: weight
+        cod: ActiveModel::Type::Boolean.new.cast(params.fetch(:cod, true)),
+        weight: params[:weight].present? ? params[:weight].to_f.clamp(0.1, 50) : 0.5
       )
+      return render_error(result[:error] || "This pincode is not serviceable", code: "not_serviceable", field: "pincode") unless result[:valid]
 
-      status_code = result[:valid] ? :ok : :unprocessable_entity
-      render json: {
-        success: result[:valid],
-        data: result,
-        errors: result[:error] ? [result[:error]] : []
-      }, status: status_code
+      render_success(result)
     end
   end
 end

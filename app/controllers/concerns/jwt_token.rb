@@ -3,7 +3,7 @@ require "jwt"
 module JwtToken
   extend ActiveSupport::Concern
 
-  ACCESS_TOKEN_TTL = 90.days
+  ACCESS_TOKEN_TTL = 15.minutes
   ALGORITHM = "HS256".freeze
 
   def self.secret_key

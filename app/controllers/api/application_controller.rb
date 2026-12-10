@@ -1,77 +1,102 @@
 module Api
-  class ApplicationController < ActionController::Base
-    protect_from_forgery with: :null_session
+  class ApplicationController < ActionController::API
+    include ApiResponse
 
     before_action :authenticate_request
 
-    rescue_from ActiveRecord::RecordNotFound, with: :render_not_found
-    rescue_from ActionController::ParameterMissing, with: :render_bad_request
+    # Rails checks rescue_from handlers from the bottom up, so the generic
+    # StandardError handler must be declared first and the specific ones after it.
     rescue_from StandardError, with: :render_internal_error
+    rescue_from ActiveRecord::RecordInvalid, with: :render_record_invalid
+    rescue_from ActionController::ParameterMissing, with: :render_bad_request
+    rescue_from ActiveRecord::RecordNotFound, with: :render_not_found
+    rescue_from ApiResponse::ApiError, with: :render_api_error
 
     private
 
     def authenticate_request
-      header = request.headers["Authorization"].presence || request.headers["Token"].presence
-      token = header&.split(" ")&.last
-      return render json: { success: false, errors: ["Authentication required"] }, status: :unauthorized if token.blank?
+      user, error = resolve_user_from_token(raise_on_expired: true)
+      return render_error(error[:message], status: :unauthorized, code: error[:code]) if error
 
-      decoded = JwtToken.decode(token)
-      unless decoded[:role].in?([nil, "customer"]) && decoded[:user_id].present?
-        return render json: { success: false, errors: ["Invalid token"] }, status: :unauthorized
-      end
-
-      user = Account.find_by(id: decoded[:user_id])
-      unless user&.active_session_allowed?
-        return render json: { success: false, errors: ["Account not found or inactive"] }, status: :unauthorized
-      end
-
-      if decoded[:tv].present? && user.token_version != decoded[:tv].to_i
-        return render json: { success: false, errors: ["Session revoked. Please sign in again."] }, status: :unauthorized
-      end
-
-      @decoded = decoded
       @current_user = user
-    rescue JWT::ExpiredSignature
-      render json: { success: false, errors: ["Token has expired"], code: "TOKEN_EXPIRED" }, status: :unauthorized
-    rescue JWT::DecodeError
-      render json: { success: false, errors: ["Invalid token"] }, status: :unauthorized
     end
 
     def optional_current_user
       return @current_user if @current_user
 
-      header = request.headers["Authorization"].presence || request.headers["Token"].presence
-      token = header&.split(" ")&.last
-      return nil if token.blank?
+      user, _error = resolve_user_from_token(raise_on_expired: false)
+      @current_user = user
+    end
+
+    # Only the standard Authorization: Bearer <token> header is accepted.
+    def bearer_token
+      header = request.authorization.to_s
+      return nil unless header.start_with?("Bearer ")
+
+      header.delete_prefix("Bearer ").strip.presence
+    end
+
+    def resolve_user_from_token(raise_on_expired:)
+      token = bearer_token
+      return [nil, { code: "auth_required", message: "Authentication required" }] if token.blank?
 
       decoded = JwtToken.decode(token)
-      return nil unless decoded[:role].in?([nil, "customer"]) && decoded[:user_id].present?
+      unless decoded[:role] == "customer" && decoded[:user_id].present? && decoded.key?(:tv)
+        return [nil, { code: "invalid_token", message: "Invalid token" }]
+      end
 
       user = Account.find_by(id: decoded[:user_id])
-      return nil unless user&.active_session_allowed?
-      return nil if decoded[:tv].present? && user.token_version != decoded[:tv].to_i
+      unless user&.active_session_allowed?
+        return [nil, { code: "account_inactive", message: "Account not found or inactive" }]
+      end
 
-      @current_user = user
-    rescue JWT::DecodeError, JWT::ExpiredSignature
-      nil
+      if user.token_version != decoded[:tv].to_i
+        return [nil, { code: "session_revoked", message: "Session revoked. Please sign in again." }]
+      end
+
+      [user, nil]
+    rescue JWT::ExpiredSignature
+      [nil, { code: "TOKEN_EXPIRED", message: "Token has expired" }]
+    rescue JWT::DecodeError
+      [nil, { code: "invalid_token", message: "Invalid token" }]
     end
 
     def current_user
       @current_user
     end
 
+    def require_verified_email!
+      return if current_user&.email_verified?
+
+      render_error("Please verify your email address to continue.", status: :forbidden, code: "email_not_verified")
+    end
+
+    def bot_request?
+      request.user_agent.to_s.match?(/bot|crawl|spider|slurp|facebookexternalhit|preview|headless/i)
+    end
+
     def render_not_found(exception = nil)
-      render json: { success: false, errors: [exception&.message.presence || "Resource not found"] }, status: :not_found
+      model = exception.respond_to?(:model) && exception.model.present? ? exception.model.to_s.underscore.humanize : "Resource"
+      render_error("#{model} not found", status: :not_found, code: "not_found")
     end
 
     def render_bad_request(exception)
-      render json: { success: false, errors: [exception.message] }, status: :bad_request
+      render_error(exception.message, status: :bad_request, code: "bad_request")
+    end
+
+    def render_record_invalid(exception)
+      render_record_errors(exception.record)
+    end
+
+    def render_api_error(exception)
+      render_error(exception.message, status: exception.status, code: exception.code, field: exception.field)
     end
 
     def render_internal_error(exception)
       Rails.logger.error("[API ERROR] #{exception.class}: #{exception.message}\n#{exception.backtrace&.first(8)&.join("\n")}")
+      Sentry.capture_exception(exception) if defined?(Sentry) && Sentry.initialized?
       message = Rails.env.production? ? "An unexpected error occurred. Please try again." : exception.message
-      render json: { success: false, errors: [message] }, status: :internal_server_error
+      render_error(message, status: :internal_server_error, code: "internal_error")
     end
   end
 end

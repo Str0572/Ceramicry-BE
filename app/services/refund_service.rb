@@ -1,110 +1,79 @@
+# Issues refunds in three steps so money and records can never drift apart:
+#
+#   1. Lock the order, validate the amount and commit a Refund row in "pending" state.
+#      Pending refunds count against the refundable balance, so a second click or a
+#      retry cannot refund the same money twice.
+#   2. Call the payment gateway OUTSIDE any database transaction. The refund number is
+#      sent as the gateway's idempotency key, so retrying the call is safe.
+#   3. Record the gateway result, update the order and issue the GST credit note.
 class RefundService
   class RefundError < StandardError; end
+
+  COUNTED_STATUSES = %w[pending initiated completed].freeze
+
+  def self.refundable_balance(order)
+    paid = order.payment_transactions.where(status: %w[successful partially_refunded refund_pending refunded]).sum(:amount).to_d
+    paid = order.total_amount.to_d if paid.zero? && order.cash_on_delivery? && order.paid?
+    [paid - order.refunds.where(status: COUNTED_STATUSES).sum(:amount).to_d, 0.to_d].max
+  end
 
   def self.issue_refund!(order:, amount:, reason:, admin: nil, return_request: nil, gateway_sync: true)
     refund_amount = amount.to_d.round(2)
     raise RefundError, "Refund amount must be positive" if refund_amount <= 0
     raise RefundError, "Reason is required" if reason.blank?
 
-    refund = nil
-    credit_note = nil
-
-    ActiveRecord::Base.transaction do
+    # Step 1: reserve the refund.
+    refund = ActiveRecord::Base.transaction do
       order.lock!
       unless order.can_be_refunded?
         raise RefundError, "Order ##{order.order_number} is not eligible for refund in status #{order.status} / #{order.payment_status}"
       end
 
-      txn = order.payment_transactions.where(status: %w[successful partially_refunded refund_pending]).order(created_at: :desc).first
-      already_refunded = order.refunds.where(status: %w[initiated completed]).sum(:amount).to_d
-      max_refundable = [(txn ? txn.amount.to_d : order.total_amount.to_d) - already_refunded, 0.to_d].max
-
+      max_refundable = refundable_balance(order)
       if refund_amount > max_refundable + 0.01.to_d
         raise RefundError, "Refund amount (₹#{refund_amount}) exceeds remaining refundable balance (₹#{max_refundable})"
       end
 
-      refund = Refund.create!(
+      Refund.create!(
         order: order,
-        payment_transaction: txn,
+        payment_transaction: order.payment_transactions.successful.order(created_at: :desc).first,
         return_request: return_request,
         amount: refund_amount,
         reason: reason,
         status: "pending",
         processed_by: admin
       )
-
-      if order.online_payment? && gateway_sync && ENV["CASHFREE_APP_ID"].present? && ENV["CASHFREE_SECRET_KEY"].present?
-        begin
-          cf_resp = CashfreeService.new.create_refund(
-            order_number: order.order_number,
-            refund_id: refund.refund_number,
-            amount: refund_amount,
-            note: reason
-          )
-          cf_status = cf_resp["refund_status"].to_s.upcase
-          refund.update!(
-            status: cf_status == "SUCCESS" ? "completed" : "initiated",
-            gateway_refund_id: cf_resp["cf_refund_id"]&.to_s,
-            gateway_response: cf_resp,
-            processed_at: cf_status == "SUCCESS" ? Time.current : nil
-          )
-        rescue CashfreeService::Error => e
-          refund.update!(status: "failed", gateway_response: { error: e.message })
-          raise RefundError, e.message
-        end
-      else
-        # Local/COD/manual refund completion
-        refund.update!(status: "completed", processed_at: Time.current)
-      end
-
-      total_refunded = order.refunds.where(status: %w[initiated completed]).sum(:amount).to_d
-      full_refund = total_refunded >= (order.total_amount.to_d - 0.01.to_d)
-
-      if txn
-        txn.update!(status: full_refund ? "refunded" : "partially_refunded")
-      end
-
-      order.update!(
-        payment_status: full_refund ? "payment_refunded" : "partially_refunded",
-        refund_status: refund.status == "completed" ? "refunded" : "initiated"
-      )
-
-      if full_refund && order.status != "cancelled" && order.status != "refunded"
-        target = refund.status == "completed" ? "refunded" : "refund_initiated"
-        order.update_status!(target, notes: "Refund #{refund.refund_number} (#{reason})", created_by: admin)
-      else
-        order.log_activity!(
-          activity_type: "refund_issued",
-          description: "Refund #{refund.refund_number} of ₹#{refund_amount} (#{refund.status}) - #{reason}",
-          actor: admin,
-          visible_to_customer: true
-        )
-      end
-
-      if order.invoice_number.present?
-        tax_ratio = order.total_amount.to_d.positive? ? (refund_amount / order.total_amount.to_d) : 0.to_d
-        credit_note = CreditNote.create!(
-          order: order,
-          return_request: return_request,
-          refund: refund,
-          original_invoice_number: order.invoice_number,
-          subtotal_adjustment: (order.subtotal.to_d * tax_ratio).round(2),
-          cgst_adjustment: (order.cgst_amount.to_d * tax_ratio).round(2),
-          sgst_adjustment: (order.sgst_amount.to_d * tax_ratio).round(2),
-          igst_adjustment: (order.igst_amount.to_d * tax_ratio).round(2),
-          total_amount: refund_amount,
-          reason: reason,
-          issued_at: Time.current
-        )
-      end
-
-      AuditLog.record!(
-        action: "refund_issued",
-        resource: refund,
-        actor: admin,
-        after_data: { order_number: order.order_number, amount: refund_amount.to_f, status: refund.status }
-      )
     end
+
+    # Step 2: talk to the gateway with no locks held.
+    if order.online_payment? && gateway_sync && ENV["CASHFREE_APP_ID"].present? && ENV["CASHFREE_SECRET_KEY"].present?
+      begin
+        cf_resp = CashfreeService.new.create_refund(
+          order_number: order.order_number,
+          refund_id: refund.refund_number,
+          amount: refund_amount,
+          note: reason
+        )
+        cf_status = cf_resp["refund_status"].to_s.upcase
+        refund.update!(
+          status: cf_status == "SUCCESS" ? "completed" : "initiated",
+          gateway_refund_id: cf_resp["cf_refund_id"]&.to_s,
+          gateway_response: cf_resp,
+          processed_at: cf_status == "SUCCESS" ? Time.current : nil
+        )
+      rescue CashfreeService::Error, HTTParty::Error, Net::OpenTimeout, Net::ReadTimeout => e
+        refund.update!(status: "failed", gateway_response: { error: e.message })
+        AlertService.notify(title: "Refund failed for #{order.order_number}", message: e.message, severity: "critical",
+                            context: { refund_number: refund.refund_number })
+        raise RefundError, e.message
+      end
+    else
+      # COD / manual refunds are settled outside the gateway.
+      refund.update!(status: "completed", processed_at: Time.current)
+    end
+
+    # Step 3: books and documents.
+    credit_note = finalize!(order: order, refund: refund, reason: reason, admin: admin, return_request: return_request)
 
     NotificationService.notify(
       account: order.account,
@@ -117,5 +86,43 @@ class RefundService
     )
 
     [refund, credit_note]
+  end
+
+  def self.finalize!(order:, refund:, reason:, admin:, return_request:)
+    ActiveRecord::Base.transaction do
+      order.lock!
+      paid_total = order.payment_transactions.successful.sum(:amount).to_d
+      paid_total = order.total_amount.to_d if paid_total.zero?
+      refunded_total = order.refunds.where(status: %w[initiated completed]).sum(:amount).to_d
+      full_refund = refunded_total >= (paid_total - 0.01.to_d)
+
+      refund.payment_transaction&.update!(status: full_refund ? "refunded" : "partially_refunded")
+      order.update!(
+        payment_status: full_refund ? "payment_refunded" : "partially_refunded",
+        refund_status: refund.status == "completed" ? "refunded" : "initiated"
+      )
+
+      if full_refund && !%w[cancelled refunded].include?(order.status)
+        target = refund.status == "completed" ? "refunded" : "refund_initiated"
+        order.update_status!(target, notes: "Refund #{refund.refund_number} (#{reason})", created_by: admin)
+      else
+        order.log_activity!(
+          activity_type: "refund_issued",
+          description: "Refund #{refund.refund_number} of ₹#{refund.amount} (#{refund.status}) - #{reason}",
+          actor: admin,
+          visible_to_customer: true
+        )
+      end
+
+      credit_note = CreditNoteBuilder.build!(order: order, refund: refund, reason: reason, return_request: return_request) if order.invoice_number.present?
+
+      AuditLog.record!(
+        action: "refund_issued",
+        resource: refund,
+        actor: admin,
+        after_data: { order_number: order.order_number, amount: refund.amount.to_f, status: refund.status }
+      )
+      credit_note
+    end
   end
 end

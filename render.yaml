@@ -1,16 +1,17 @@
+# Render blueprint: the API is deployed from the Dockerfile (single deploy path).
 databases:
   - name: crockery-db
     databaseName: crockery
     user: rails
-    plan: free
+    plan: free                 # NOTE: free Postgres expires after 30 days; switch to a paid plan before going live
 
 services:
   - type: web
     name: wigoztapes
-    runtime: ruby
-    plan: free
-    buildCommand: "./render-build.sh"
-    startCommand: "bundle exec rails server"
+    runtime: docker
+    plan: free                 # NOTE: free instances sleep after 15 min idle (~50 s cold start)
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /up
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -20,3 +21,5 @@ services:
         sync: false
       - key: WEB_CONCURRENCY
         value: 2
+      - key: SOLID_QUEUE_IN_PUMA
+        value: "true"

@@ -1,9 +1,8 @@
 ActiveAdmin.register Offer do
   permit_params :code, :discount, :discount_type, :min_order, :max_discount_amount, :description,
                 :active, :starts_at, :expires_at, :usage_limit, :per_customer_limit,
-                :first_order_only, :stackable
+                :first_order_only, :stackable, :is_public
 
-  includes :offer_usages
 
   index do
     selectable_column
@@ -15,7 +14,8 @@ ActiveAdmin.register Offer do
     column :min_order
     column :per_customer_limit
     column :first_order_only
-    column("Used") { |offer| offer.offer_usages.size }
+    column("Used", &:offer_usages_count)
+    column :is_public
     column :expires_at
     column :active
     actions
@@ -24,9 +24,10 @@ ActiveAdmin.register Offer do
   form do |f|
     f.inputs "Offer Details" do
       f.input :code
+      f.input :is_public, hint: "Show this code in the storefront coupon list. Untick for private/targeted codes."
       f.input :discount
       f.input :discount_type, as: :select, collection: Offer.discount_types.keys
-      f.input :max_discount_amount, hint: "Optional cap on discount amount"
+      f.input :max_discount_amount, min: 0.01, step: 0.01, hint: "Optional cap on discount amount"
       f.input :min_order
       f.input :description
       f.input :usage_limit, hint: "0 means unlimited total uses"

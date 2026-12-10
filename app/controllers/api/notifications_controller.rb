@@ -1,87 +1,40 @@
 module Api
   class NotificationsController < ApplicationController
-    def index
-      notifications = current_user.notifications
-                                  .recent
-                                  .page(params[:page])
-                                  .per([[params.fetch(:per_page, 20).to_i, 1].max, 50].min)
+    PREF_FIELDS = %i[in_app_enabled email_enabled push_enabled order_updates payment_updates delivery_updates support_updates promotional_opt_in].freeze
 
-      render json: {
-        success: true,
-        unread_count: current_user.notifications.unread.count,
-        data: ActiveModelSerializers::SerializableResource.new(notifications, each_serializer: NotificationSerializer),
-        pagination: {
-          current_page: notifications.current_page,
-          total_pages: notifications.total_pages,
-          total_count: notifications.total_count,
-          per_page: notifications.limit_value
-        }
-      }, status: :ok
+    def index
+      notifications = current_user.notifications.recent.page(params[:page]).per(per_page_param(20, 50))
+      render_success(
+        ActiveModelSerializers::SerializableResource.new(notifications, each_serializer: NotificationSerializer).as_json,
+        meta: pagination_meta(notifications).merge(unread_count: current_user.notifications.unread.count)
+      )
     end
 
     def mark_read
       notification = current_user.notifications.find(params[:id])
       notification.mark_read!
-      render json: {
-        success: true,
-        unread_count: current_user.notifications.unread.count,
-        data: NotificationSerializer.new(notification).serializable_hash
-      }, status: :ok
+      render_success(NotificationSerializer.new(notification), meta: { unread_count: current_user.notifications.unread.count })
     end
 
     def mark_all_read
       current_user.notifications.unread.update_all(read_at: Time.current, updated_at: Time.current)
-      render json: {
-        success: true,
-        unread_count: 0,
-        message: "All notifications marked as read"
-      }, status: :ok
+      render_success(nil, message: "All notifications marked as read", meta: { unread_count: 0 })
     end
 
     def destroy
-      notification = current_user.notifications.find(params[:id])
-      notification.destroy!
-      render json: {
-        success: true,
-        unread_count: current_user.notifications.unread.count,
-        message: "Notification deleted"
-      }, status: :ok
+      current_user.notifications.find(params[:id]).destroy!
+      render_success(nil, message: "Notification deleted", meta: { unread_count: current_user.notifications.unread.count })
     end
 
     def preferences
-      pref = NotificationPreference.for_account(current_user)
-      render json: {
-        success: true,
-        data: pref.slice(
-          :in_app_enabled, :email_enabled, :push_enabled,
-          :order_updates, :payment_updates, :delivery_updates, :support_updates, :promotional_opt_in
-        )
-      }, status: :ok
+      render_success(NotificationPreference.for_account(current_user).slice(*PREF_FIELDS))
     end
 
     def update_preferences
       pref = NotificationPreference.for_account(current_user)
-      if pref.update(preference_params)
-        render json: {
-          success: true,
-          data: pref.slice(
-            :in_app_enabled, :email_enabled, :push_enabled,
-            :order_updates, :payment_updates, :delivery_updates, :support_updates, :promotional_opt_in
-          ),
-          message: "Notification preferences updated"
-        }, status: :ok
-      else
-        render json: { success: false, errors: pref.errors.full_messages }, status: :unprocessable_entity
-      end
-    end
+      return render_record_errors(pref) unless pref.update(params.permit(*PREF_FIELDS))
 
-    private
-
-    def preference_params
-      params.permit(
-        :in_app_enabled, :email_enabled, :push_enabled,
-        :order_updates, :payment_updates, :delivery_updates, :support_updates, :promotional_opt_in
-      )
+      render_success(pref.slice(*PREF_FIELDS), message: "Notification preferences updated")
     end
   end
 end

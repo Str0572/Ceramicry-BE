@@ -47,8 +47,17 @@ class Offer < ApplicationRecord
     expires_at.present? && Time.current > expires_at
   end
 
+  scope :publicly_listed, -> { where(is_public: true) }
+
   def usage_exceeded?
-    usage_limit.positive? && offer_usages.count >= usage_limit
+    usage_limit.positive? && offer_usages_count.to_i >= usage_limit
+  end
+
+  # A customer may see an offer if it is public or targeted at them.
+  def visible_to?(account)
+    return true if is_public? && eligible_account_ids.blank?
+
+    account.present? && eligible_account_ids.map(&:to_i).include?(account.id)
   end
 
   def customer_limit_exceeded?(account)
@@ -88,7 +97,24 @@ class Offer < ApplicationRecord
   end
 
   def self.available_for_account(account, subtotal = 0, cart_items: nil)
-    active.includes(:offer_usages).select { |o| o.valid_for?(account, subtotal, cart_items: cart_items) }
+    active.order(created_at: :desc).select do |o|
+      o.visible_to?(account) && o.valid_for?(account, subtotal, cart_items: cart_items)
+    end
+  end
+
+  # Why a code cannot be used right now (nil when it can).
+  def rejection_reason(account, subtotal, cart_items: nil)
+    return "Coupon has not started yet" if not_started?
+    return "Coupon expired" if expired?
+    return "Coupon is not active" unless active?
+    return "Offer usage limit reached" if usage_exceeded?
+    return "You have reached the usage limit for this coupon" if account && customer_limit_exceeded?(account)
+    return "This coupon is valid for first orders only" if first_order_only? && account && account.orders.where.not(status: "cancelled").exists?
+    return "This coupon is not available for your account" if eligible_account_ids.present? && !(account && eligible_account_ids.map(&:to_i).include?(account.id))
+    return "Minimum order of \u20B9#{min_order.to_d.round(0)} required" if subtotal.to_d < min_order.to_d
+    return "This coupon is not applicable to items in your cart" unless valid_for?(account, subtotal, cart_items: cart_items)
+
+    nil
   end
 
   private

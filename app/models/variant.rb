@@ -4,7 +4,7 @@ class Variant < ApplicationRecord
   belongs_to :product
   has_many_attached :product_images
   has_many :cart_items, dependent: :destroy
-  has_many :order_items, dependent: :destroy
+  has_many :order_items, dependent: :restrict_with_error
   has_many :inventory_reservations, dependent: :destroy
   has_many :stock_movements, dependent: :destroy
   has_many :inventory_alerts, dependent: :destroy
@@ -29,6 +29,7 @@ class Variant < ApplicationRecord
   before_save :calculate_discount_percentage
   after_create_commit :record_initial_stock_movement
   after_commit :evaluate_inventory_alerts
+  after_commit -> { Rails.cache.write("catalog/version", Time.current.to_f) }
 
   def available_quantity
     [stock_quantity.to_i - reserved_quantity.to_i, 0].max

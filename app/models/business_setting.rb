@@ -1,5 +1,11 @@
 class BusinessSetting < ApplicationRecord
   validates :business_name, :legal_name, :state, :support_email, :invoice_prefix, :credit_note_prefix, presence: true
+  # "PREFIX/2627/00001" must stay within the 16-character limit of Rule 46 of the CGST Rules.
+  validates :invoice_prefix, :credit_note_prefix, length: { maximum: 5 }, format: { with: %r{\A[A-Z0-9\-]+\z}, message: "may only use capital letters, digits and hyphens" }
+  validate :state_must_be_known
+  validate :gstin_must_be_valid, if: -> { gstin.present? }
+
+  after_commit -> { Rails.cache.delete("business_settings/public_config") }
   validates :free_shipping_threshold, :default_shipping_fee, numericality: { greater_than_or_equal_to: 0 }
   validates :default_processing_days, numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 30 }
   validates :dispatch_cutoff_hour, numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 23 }
@@ -46,6 +52,10 @@ class BusinessSetting < ApplicationRecord
   end
 
   def public_config
+    Rails.cache.fetch("business_settings/public_config", expires_in: 10.minutes) { build_public_config }
+  end
+
+  def build_public_config
     {
       business_name: business_name,
       support_email: support_email,
@@ -54,11 +64,24 @@ class BusinessSetting < ApplicationRecord
       default_shipping_fee: default_shipping_fee.to_f,
       ga4_measurement_id: ga4_measurement_id,
       meta_pixel_id: meta_pixel_id,
-      google_ads_id: google_ads_id
+      google_ads_id: google_ads_id,
+      legal_name: legal_name,
+      address: address,
+      gstin: gstin,
+      grievance_officer_name: grievance_officer_name,
+      grievance_officer_email: grievance_officer_email
     }
   end
 
   private
+
+  def state_must_be_known
+    errors.add(:state, "is not a recognised Indian state or union territory") if GstStateCodes.code_for(state).blank?
+  end
+
+  def gstin_must_be_valid
+    errors.add(:gstin, "is not a valid GSTIN") unless GstStateCodes.valid_gstin?(gstin)
+  end
 
   def current_financial_year_code
     now = Time.current.in_time_zone("Asia/Kolkata")

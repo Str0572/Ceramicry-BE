@@ -35,7 +35,11 @@ class InventoryReservationService
   def self.confirm_for_order!(order:, actor: nil)
     ActiveRecord::Base.transaction do
       reservations = InventoryReservation.where(order_id: order.id, status: "active").order(:variant_id).to_a
-      return if reservations.empty?
+      if reservations.empty?
+        # The hold expired (late payment) or never existed: take the stock now, if it is still there.
+        deduct_without_reservation!(order: order, actor: actor)
+        return
+      end
 
       variant_ids = reservations.map(&:variant_id).uniq.sort
       locked_variants = Variant.lock.where(id: variant_ids).index_by(&:id)
@@ -69,6 +73,15 @@ class InventoryReservationService
     end
   end
 
+  def self.deduct_without_reservation!(order:, actor: nil)
+    return if StockMovement.exists?(order_id: order.id, movement_type: "order_deduction")
+
+    items = order.order_items.includes(:variant, :product).to_a
+    InventoryService.deduct_for_order!(order: order, items: items, actor: actor)
+  rescue InventoryService::InsufficientStockError => e
+    raise InsufficientStockError, e.message
+  end
+
   def self.release_for_order!(order:, status: "released")
     ActiveRecord::Base.transaction do
       reservations = InventoryReservation.where(order_id: order.id, status: "active").order(:variant_id).to_a
@@ -97,7 +110,7 @@ class InventoryReservationService
         order = Order.find_by(id: oid)
         if order && order.status.in?(%w[pending pending_payment payment_failed]) && !order.paid?
           released_count += release_for_order!(order: order, status: "expired")
-          order.update!(status: "payment_failed") if order.status == "pending_payment"
+          order.update_status!("payment_failed", notes: "Payment not completed within the stock hold window.", created_by: nil) if order.status == "pending_payment"
         elsif order
           # Order already confirmed/paid, clean up stale reservation record
           released_count += release_for_order!(order: order, status: "released")

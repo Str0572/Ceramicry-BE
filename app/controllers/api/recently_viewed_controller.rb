@@ -11,24 +11,18 @@ module Api
               .limit(limit)
 
       product_ids = scope.pluck(:product_id).uniq
-      products_by_id = Product.active
-                              .includes(:product_features, :product_specifications, :product_includes, { reviews: :account }, { subcategory: :category }, { variants: { product_images_attachments: :blob } })
-                              .where(id: product_ids)
-                              .index_by(&:id)
+      products_by_id = Product.active.includes(Product::CARD_RELATIONS).where(id: product_ids).index_by(&:id)
       products = product_ids.filter_map { |pid| products_by_id[pid] }.select(&:sellable?)
 
-      render json: {
-        success: true,
-        guest_token: @guest_token,
-        data: ActiveModelSerializers::SerializableResource.new(products, each_serializer: ProductSerializer)
-      }, status: :ok
+      render_success(
+        ActiveModelSerializers::SerializableResource.new(products, each_serializer: ProductCardSerializer).as_json,
+        meta: { guest_token: @guest_token }
+      )
     end
 
     def create
       product = find_product
-      unless product&.active? && !product.deleted?
-        return render json: { success: false, errors: ["Product not found"] }, status: :not_found
-      end
+      return render_error("Product not found", status: :not_found, code: "not_found") unless product&.active? && !product.deleted?
 
       @guest_token ||= SecureRandom.urlsafe_base64(24) unless @account
       record = RecentlyViewedProduct.record_view!(
@@ -37,26 +31,20 @@ module Api
         guest_token: @guest_token
       )
 
-      render json: {
-        success: true,
-        guest_token: @guest_token,
-        viewed_at: record&.viewed_at
-      }, status: :created
+      render_success({ viewed_at: record&.viewed_at }, meta: { guest_token: @guest_token }, status: :created)
     end
 
     def clear
       owner_scope.delete_all
-      render json: {
-        success: true,
-        message: "Recently viewed history cleared"
-      }, status: :ok
+      render_success(nil, message: "Recently viewed history cleared")
     end
 
     private
 
     def resolve_actor
       @account = optional_current_user
-      @guest_token = params[:guest_token].presence || request.headers["X-Guest-Token"].presence
+      token = params[:guest_token].presence || request.headers["X-Guest-Token"].presence
+      @guest_token = token.to_s.match?(/\A[A-Za-z0-9_\-]{16,64}\z/) ? token.to_s : nil
     end
 
     def owner_scope
@@ -71,8 +59,8 @@ module Api
 
     def find_product
       slug = params[:product_slug].presence || params[:id].presence
-      return Product.find_by(slug: slug) if slug.present?
-      return Product.find_by(id: params[:product_id]) if params[:product_id].present?
+      return Product.active.find_by(slug: slug) if slug.present?
+      return Product.active.find_by(id: params[:product_id]) if params[:product_id].present?
 
       nil
     end

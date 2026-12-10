@@ -557,25 +557,35 @@ class ShiprocketService
       shipping_email: account.email,
       shipping_phone: shipping.phone,
       shipping_is_billing: order.billing_address_id == order.shipping_address_id,
+      # selling_price is the per-unit amount the customer actually pays (after discounts, incl. GST),
+      # so sub_total + shipping always equals the order total and COD collection is exact.
       order_items: items.map do |item|
         {
           name: item.product_name || item.product.name,
           sku: item.variant&.sku || item.product.sku,
           units: item.active_quantity,
-          selling_price: item.unit_price.to_f,
+          selling_price: per_unit_paid(item).to_f,
           discount: 0,
-          tax: item.tax_amount.to_f,
-          hsn: item.hsn_code.presence || item.product&.hsn_code.presence || "69111010"
+          tax: item.tax_rate.to_f,
+          hsn: item.hsn_code.presence || item.product&.hsn_code
         }
       end,
       payment_method: payment_method,
       shipping_charges: order.shipping_amount.to_f,
-      total_discount: (order.discount_amount.to_d + order.automatic_discount_amount.to_d).to_f,
-      sub_total: order.subtotal.to_f,
+      total_discount: 0,
+      sub_total: items.sum { |item| per_unit_paid(item) * item.active_quantity }.round(2).to_f,
       length: [max_length, 0.5].max,
       breadth: [max_breadth, 0.5].max,
       height: [total_height, 0.5].max,
       weight: [total_weight, 0.1].max
     }
+  end
+
+  private
+
+  def per_unit_paid(item)
+    return item.unit_price.to_d if item.quantity.to_i <= 0 || item.paid_amount.to_d.zero?
+
+    (item.paid_amount.to_d / item.quantity.to_d).round(2)
   end
 end

@@ -12,7 +12,7 @@ ActiveAdmin.register OrderStatus do
     end
     column :notes
     column :created_by do |status|
-      status.created_by.full_name
+      status.created_by&.try(:full_name) || status.created_by&.try(:email) || "System"
     end
     column :created_at
     actions
@@ -29,7 +29,11 @@ ActiveAdmin.register OrderStatus do
       end
       row :notes
       row :created_by do |status|
-        link_to status.created_by.full_name, admin_account_path(status.created_by)
+        if status.created_by.is_a?(Account)
+          link_to status.created_by.full_name, admin_account_path(status.created_by)
+        else
+          status.created_by&.try(:email) || "System"
+        end
       end
       row :created_at
       row :updated_at
@@ -47,8 +51,9 @@ ActiveAdmin.register OrderStatus do
   end
 
   filter :order, as: :select, collection: -> { Order.all.map { |o| [o.order_number, o.id] } }
-  filter :status, as: :select, collection: -> { Order.statuses.keys.map { |s| [s.humanize, s] } }
-  filter :created_by, as: :select, collection: -> { Account.all.map { |a| [a.full_name, a.id] } }
+  filter :status, as: :select, collection: -> { OrderStatus.statuses.keys.map { |s| [s.humanize, s] } }
+  filter :notes
+  filter :created_by_type, as: :select, collection: %w[AdminUser Account]
   filter :created_at
 
   scope :all, default: true

@@ -3,6 +3,8 @@ class ReturnProcessingService
 
   def self.create_request!(order:, account:, reason:, items_params: [], comments: nil, images: [])
     raise ReturnError, "Order is not eligible for return (7-day return window or invalid status)" unless order.can_be_returned?
+    raise ReturnError, "Please tell us why you are returning this order" if reason.to_s.strip.length < 3
+    raise ReturnError, "A return request is already open for this order" if order.return_requests.where(status: %w[requested approved pickup_scheduled received]).exists?
 
     ActiveRecord::Base.transaction do
       order.lock!
@@ -16,15 +18,16 @@ class ReturnProcessingService
       )
       request.images.attach(images) if images.present?
 
-      selected = Array(items_params)
+      selected = Array(items_params).reject { |e| e[:order_item_id].blank? }
       if selected.empty?
         order.order_items.each do |oi|
           next if oi.returnable_quantity <= 0
+
           request.return_items.create!(
             order_item: oi,
             quantity: oi.returnable_quantity,
             condition: "unopened",
-            refund_amount: oi.total_price + oi.tax_amount
+            refund_amount: refund_for(oi, oi.returnable_quantity)
           )
         end
       else
@@ -33,12 +36,14 @@ class ReturnProcessingService
           qty = entry[:quantity].to_i
           raise ReturnError, "Invalid return quantity for #{oi.product_name}" if qty <= 0 || qty > oi.returnable_quantity
 
-          per_unit_gross = oi.active_quantity.positive? ? ((oi.total_price + oi.tax_amount) / oi.active_quantity).round(2) : oi.unit_price
+          condition = entry[:condition].presence || "unopened"
+          raise ReturnError, "Invalid item condition" unless ReturnItem::CONDITIONS.include?(condition)
+
           request.return_items.create!(
             order_item: oi,
             quantity: qty,
-            condition: entry[:condition].presence || "unopened",
-            refund_amount: (per_unit_gross * qty).round(2)
+            condition: condition,
+            refund_amount: refund_for(oi, qty)
           )
         end
       end
@@ -50,6 +55,15 @@ class ReturnProcessingService
       order.update_status!("return_requested", notes: "Return #{request.return_number} requested: #{reason}", created_by: account)
       request
     end
+  end
+
+  # What the customer actually paid per unit (after coupon/automatic discounts, including GST),
+  # multiplied by the quantity being returned. Delivery charges are not refunded.
+  def self.refund_for(order_item, qty)
+    return 0.to_d if order_item.quantity.to_i <= 0
+
+    per_unit = order_item.paid_amount.to_d / order_item.quantity.to_d
+    (per_unit * qty).round(2)
   end
 
   def self.approve!(return_request:, admin:)
@@ -147,17 +161,18 @@ class ReturnProcessingService
         inspected_at: Time.current,
         reviewed_by: admin
       )
+    end
 
-      if issue_refund && return_request.refund_amount.to_d > 0 && return_request.order.can_be_refunded?
-        RefundService.issue_refund!(
-          order: return_request.order,
-          amount: return_request.refund_amount,
-          reason: "Return #{return_request.return_number} (#{return_request.reason})",
-          admin: admin,
-          return_request: return_request
-        )
-        return_request.update!(status: "refunded", refunded_at: Time.current)
-      end
+    # Refund only after the inspection is committed: the gateway call must not run inside a DB transaction.
+    if issue_refund && return_request.refund_amount.to_d > 0 && return_request.order.reload.can_be_refunded?
+      RefundService.issue_refund!(
+        order: return_request.order,
+        amount: [return_request.refund_amount.to_d, RefundService.refundable_balance(return_request.order)].min,
+        reason: "Return #{return_request.return_number} (#{return_request.reason})",
+        admin: admin,
+        return_request: return_request
+      )
+      return_request.update!(status: "refunded", refunded_at: Time.current)
     end
     return_request
   end

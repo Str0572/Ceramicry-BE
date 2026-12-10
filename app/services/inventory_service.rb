@@ -65,7 +65,11 @@ class InventoryService
         variant = locked_variants[item.variant_id]
         next unless variant
 
-        qty = item.respond_to?(:qty) ? item.qty.to_i : item.quantity.to_i
+        qty = if item.respond_to?(:qty) then item.qty.to_i
+              elsif item.respond_to?(:active_quantity) then item.active_quantity.to_i
+              else item.quantity.to_i
+              end
+        next if qty <= 0
         next if StockMovement.exists?(order_id: order.id, variant_id: variant.id, movement_type: "order_deduction")
 
         if variant.available_quantity < qty
@@ -104,10 +108,13 @@ class InventoryService
         qty = item.respond_to?(:active_quantity) ? item.active_quantity : item.quantity.to_i
         next if qty <= 0
 
-        already_restored = StockMovement.where(order_id: order.id, variant_id: variant.id, movement_type: movement_type).sum(:quantity_change)
-        next if already_restored >= qty
-
-        restore_qty = qty - already_restored
+        # Never add back more than was actually taken out of stock for this order.
+        # Online orders that were only reserved (never paid) have no deduction to undo.
+        movements = StockMovement.where(order_id: order.id, variant_id: variant.id)
+        deducted = -movements.where(movement_type: "order_deduction").sum(:quantity_change)
+        restored = movements.where(movement_type: %w[cancellation_restoration return_restock]).sum(:quantity_change)
+        restore_qty = [qty, deducted - restored].min
+        next if restore_qty <= 0
         prev_stock = variant.stock_quantity
         new_stock = prev_stock + restore_qty
         variant.update!(stock_quantity: new_stock)

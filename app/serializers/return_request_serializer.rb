@@ -10,7 +10,7 @@ class ReturnRequestSerializer < ActiveModel::Serializer
   end
 
   def items
-    object.return_items.includes(:order_item).map do |ri|
+    object.return_items.map do |ri|
       {
         id: ri.id,
         order_item_id: ri.order_item_id,
@@ -26,9 +26,7 @@ class ReturnRequestSerializer < ActiveModel::Serializer
   def images
     return [] unless object.images.attached?
 
-    object.images.map do |img|
-      Rails.application.routes.url_helpers.rails_blob_url(img, only_path: false)
-    end
+    object.images.map { |img| ImageUrl.for(img, width: 800) }
   end
 
   def credit_note

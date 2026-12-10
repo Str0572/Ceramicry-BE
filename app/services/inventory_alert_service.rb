@@ -28,6 +28,7 @@ class InventoryAlertService
       stock_at_alert: stock,
       message: message
     )
+    AlertService.notify(title: "Out of stock: #{variant.sku}", message: message, context: { variant_id: variant.id }) if alert_type == "out_of_stock"
   end
 
   def self.resolve_alerts(variant, types)

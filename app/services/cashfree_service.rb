@@ -7,6 +7,8 @@ class CashfreeService
 
   class Error < StandardError; end
 
+  API_VERSION = "2023-08-01".freeze
+
   def initialize
     @app_id = ENV["CASHFREE_APP_ID"]
     @secret_key = ENV["CASHFREE_SECRET_KEY"]
@@ -28,8 +30,11 @@ class CashfreeService
 
   def create_order(order:, return_url:)
     total_amount = order.total_amount.to_f.round(2)
-    customer_phone = order.account&.mobile.to_s.gsub(/\D/, "").last(10)
-    customer_phone = "9999999999" if customer_phone.length != 10
+    # The delivery address phone is mandatory and validated, so no placeholder number is ever sent.
+    customer_phone = [order.shipping_address&.phone, order.billing_address&.phone, order.account&.mobile]
+                     .map { |p| p.to_s.gsub(/\D/, "").last(10) }
+                     .find { |p| p.length == 10 }
+    raise Error, "A valid 10-digit phone number is required for online payment" if customer_phone.blank?
 
     payload = {
       order_id: order.order_number,
@@ -37,7 +42,7 @@ class CashfreeService
       order_currency: "INR",
       customer_details: {
         customer_id: order.account_id.to_s,
-        customer_name: order.account&.full_name || "Customer",
+        customer_name: order.shipping_address&.name.presence || order.account&.full_name || "Customer",
         customer_email: order.account&.email,
         customer_phone: customer_phone
       },
@@ -103,7 +108,7 @@ class CashfreeService
       "Content-Type" => "application/json",
       "x-client-id" => @app_id,
       "x-client-secret" => @secret_key,
-      "x-api-version" => "2022-09-01"
+      "x-api-version" => API_VERSION
     }
   end
 end

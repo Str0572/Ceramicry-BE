@@ -22,7 +22,7 @@ module CrockeryApp
     config.middleware.use Rack::MethodOverride
     config.middleware.use ActionDispatch::Cookies
     config.middleware.use ActionDispatch::Session::CookieStore
-    config.middleware.use Rack::Attack
+    config.middleware.use Rack::Deflater
 
     config.active_record.encryption.primary_key = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY") { Digest::SHA256.hexdigest("pk-#{Rails.application.secret_key_base}")[0, 32] }
     config.active_record.encryption.deterministic_key = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY") { Digest::SHA256.hexdigest("dk-#{Rails.application.secret_key_base}")[0, 32] }

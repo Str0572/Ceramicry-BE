@@ -1,7 +1,6 @@
 class VariantSerializer < ActiveModel::Serializer
-  include Rails.application.routes.url_helpers
   attributes :id, :sku, :barcode, :size, :color, :price, :original_price, :discount_percentage,
-             :stock_quantity, :available_quantity, :stock_status, :product_id, :product_images
+             :stock_quantity, :available_quantity, :stock_status, :product_id, :product_images, :product_image_thumbnails
 
   def stock_quantity
     object.available_quantity
@@ -18,8 +17,12 @@ class VariantSerializer < ActiveModel::Serializer
   def product_images
     return [] unless object.product_images.attached?
 
-    object.product_images.map do |img|
-      Rails.application.routes.url_helpers.rails_blob_url(img, only_path: false)
-    end
+    object.product_images.map { |img| ImageUrl.for(img, width: 1200) }
+  end
+
+  def product_image_thumbnails
+    return [] unless object.product_images.attached?
+
+    object.product_images.map { |img| ImageUrl.for(img, width: 160) }
   end
 end

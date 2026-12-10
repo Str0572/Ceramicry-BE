@@ -8,13 +8,9 @@ module Api
 
       if ActiveModel::Type::Boolean.new.cast(params[:home])
         sections = RecommendationEngine.home_sections(account: account, guest_token: guest_token).map do |sec|
-          {
-            key: sec[:key],
-            title: sec[:title],
-            products: ActiveModelSerializers::SerializableResource.new(sec[:products], each_serializer: ProductSerializer)
-          }
+          { key: sec[:key], title: sec[:title], products: cards(sec[:products]) }
         end
-        return render json: { success: true, data: sections }, status: :ok
+        return render_success(sections)
       end
 
       product = if params[:product_slug].present?
@@ -22,22 +18,16 @@ module Api
                 elsif params[:product_id].present?
                   Product.active.find_by(id: params[:product_id])
                 end
-
       type = params[:type].presence || "related"
       limit = [[params.fetch(:limit, 8).to_i, 1].max, 24].min
-      products = RecommendationEngine.for_product(
-        product: product,
-        type: type,
-        limit: limit,
-        account: account,
-        guest_token: guest_token
-      )
+      products = RecommendationEngine.for_product(product: product, type: type, limit: limit, account: account, guest_token: guest_token)
+      render_success(cards(products), meta: { type: type })
+    end
 
-      render json: {
-        success: true,
-        type: type,
-        data: ActiveModelSerializers::SerializableResource.new(products, each_serializer: ProductSerializer)
-      }, status: :ok
+    private
+
+    def cards(products)
+      ActiveModelSerializers::SerializableResource.new(products, each_serializer: ProductCardSerializer).as_json
     end
   end
 end

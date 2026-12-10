@@ -1,0 +1,10 @@
+#!/bin/bash -e
+# Prepares the database before the web server starts.
+# db:prepare creates + loads the schema (and runs db/seeds.rb) only on a brand-new database;
+# on an existing one it only runs pending migrations, so seeds are never re-run on deploy.
+
+if [ "${@: -2:1}" == "server" ] || [ "${@: -3:1}" == "server" ]; then
+  ./bin/rails db:prepare
+fi
+
+exec "${@}"

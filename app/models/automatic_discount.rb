@@ -15,20 +15,25 @@ class AutomaticDiscount < ApplicationRecord
       .order(priority: :asc, id: :asc)
   }
 
+  def eligible_items_for(cart_items)
+    items = Array(cart_items)
+    case scope_type
+    when "product"
+      ids = target_ids.map(&:to_i)
+      items.select { |i| ids.include?(i.product_id) }
+    when "category"
+      cat_ids = target_ids.map(&:to_i)
+      items.select { |i| cat_ids.include?(i.product&.subcategory&.category_id) }
+    else
+      items
+    end
+  end
+
   def compute_discount_for(cart_items)
     items = Array(cart_items)
     return 0.to_d if items.empty?
 
-    eligible_items = case scope_type
-                     when "product"
-                       ids = target_ids.map(&:to_i)
-                       items.select { |i| ids.include?(i.product_id) }
-                     when "category"
-                       cat_ids = target_ids.map(&:to_i)
-                       items.select { |i| cat_ids.include?(i.product&.subcategory&.category_id) }
-                     else
-                       items
-                     end
+    eligible_items = eligible_items_for(items)
 
     return 0.to_d if eligible_items.empty?
 

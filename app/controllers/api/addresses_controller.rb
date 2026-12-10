@@ -1,74 +1,42 @@
 module Api
   class AddressesController < ApplicationController
-    before_action :authorize_account_scope
     before_action :set_address, only: [:show, :update, :destroy]
 
     def index
       addresses = current_user.addresses.order(is_default: :desc, created_at: :desc)
-      render json: {
-        success: true,
-        data: ActiveModelSerializers::SerializableResource.new(addresses, each_serializer: AddressSerializer),
-        message: addresses.any? ? "Address list fetched successfully" : "No addresses found"
-      }, status: :ok
+      render_success(ActiveModelSerializers::SerializableResource.new(addresses, each_serializer: AddressSerializer).as_json)
     end
 
     def show
-      render json: {
-        success: true,
-        data: AddressSerializer.new(@address),
-        message: "Address details fetched successfully"
-      }, status: :ok
+      render_success(AddressSerializer.new(@address))
     end
 
     def create
+      first_address = !current_user.addresses.exists?
       address = current_user.addresses.build(address_params)
+      address.is_default = true if first_address
+      return render_record_errors(address) unless address.save
 
-      Address.transaction do
-        current_user.addresses.update_all(is_default: false) if address.is_default
-        unless address.save
-          return render json: { success: false, errors: address.errors.full_messages }, status: :unprocessable_entity
-        end
-      end
-
-      render json: {
-        success: true,
-        data: AddressSerializer.new(address),
-        message: "Address added successfully"
-      }, status: :created
+      render_success(AddressSerializer.new(address), message: "Address added successfully", status: :created)
     end
 
     def update
-      make_default = ActiveModel::Type::Boolean.new.cast(address_params[:is_default])
+      return render_record_errors(@address) unless @address.update(address_params)
 
-      Address.transaction do
-        current_user.addresses.where.not(id: @address.id).update_all(is_default: false) if make_default
-        unless @address.update(address_params)
-          return render json: { success: false, errors: @address.errors.full_messages }, status: :unprocessable_entity
-        end
-      end
-
-      render json: {
-        success: true,
-        data: AddressSerializer.new(@address),
-        message: "Address updated successfully"
-      }, status: :ok
+      render_success(AddressSerializer.new(@address), message: "Address updated successfully")
     end
 
     def destroy
-      @address.destroy!
-      render json: {
-        success: true,
-        message: "Address deleted successfully"
-      }, status: :ok
+      if Order.where(account_id: current_user.id).where("shipping_address_id = :id OR billing_address_id = :id", id: @address.id)
+              .where.not(status: %w[delivered cancelled returned refunded rto_delivered]).exists?
+        return render_error("This address is used by an order that is still in progress", code: "address_in_use")
+      end
+
+      @address.remove!
+      render_success(nil, message: "Address deleted successfully")
     end
 
     private
-
-    def authorize_account_scope
-      return if params[:account_id].blank? || params[:account_id].to_i == current_user.id
-
-      render json: { success: false, errors: ["You are not authorized to access these addresses"] }, status: :forbidden
-    end
 
     def set_address
       @address = current_user.addresses.find(params[:id])
@@ -76,8 +44,8 @@ module Api
 
     def address_params
       params.require(:address).permit(
-        :name, :phone, :address_line1, :address_line2,
-        :city, :state, :pincode, :country, :address_type, :is_default
+        :name, :phone, :address_line1, :address_line2, :city, :state, :pincode, :country,
+        :address_type, :is_default, :gstin, :company_name
       )
     end
   end
