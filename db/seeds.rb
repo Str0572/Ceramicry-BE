@@ -7,11 +7,10 @@ if admin_email && admin_password
     admin.password_confirmation = admin_password
   end
 elsif Rails.env.development? && AdminUser.none?
-  generated_password = SecureRandom.base58(16)
   AdminUser.create!(
-    email: "admin@ceramicry.local",
-    password: generated_password,
-    password_confirmation: generated_password
+    email: "shailesh2081994@gmail.com",
+    password: "Password@2026",
+    password_confirmation: "Password@2026"
   )
 end
 
