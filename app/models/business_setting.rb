@@ -19,7 +19,7 @@ class BusinessSetting < ApplicationRecord
       legal_name: "Ceramicry Studio",
       state: "Delhi",
       pincode: "110053",
-      support_email: ENV.fetch("MAILER_FROM", "support@ceramicry.in"),
+      support_email: ENV.fetch("MAILER_FROM", "ceramicry@gmail.com"),
       support_phone: "+91 99900-21009",
       address: "H-105, Street No 13, Jai Prakash Nagar, Ghonda, Delhi-110053",
       free_shipping_threshold: 10_000.0,

@@ -1,5 +1,5 @@
 class NotificationMailer < ApplicationMailer
-  default from: ENV.fetch("MAILER_FROM", "no-reply@ceramicry.in")
+  default from: "Ceramicry <ceramicry@gmail.com>"
 
   def email_otp_send
     @account = params[:account]
@@ -86,6 +86,6 @@ class NotificationMailer < ApplicationMailer
   private
 
   def frontend_url
-    ENV.fetch("FRONTEND_URL", "http://localhost:3001").split(",").first.to_s.strip.chomp("/")
+    ENV.fetch("FRONTEND_URL", "http://ceramicry.pages.dev").split(",").first.to_s.strip.chomp("/")
   end
 end

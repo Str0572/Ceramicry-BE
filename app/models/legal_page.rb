@@ -48,12 +48,12 @@ class LegalPage < ApplicationRecord
       {
         slug: "contact-info",
         title: "Contact Information",
-        content: "Ceramicry Studio — H-105, Street No 13, Jai Prakash Nagar, Ghonda, Delhi - 110053. Email: support@ceramicry.in | Phone: +91 99900-21009."
+        content: "Ceramicry Studio — H-105, Street No 13, Jai Prakash Nagar, Ghonda, Delhi - 110053. Email: ceramicry@gmail.com | Phone: +91 99900-21009."
       },
       {
         slug: "grievance-redressal",
         title: "Grievance Redressal Information",
-        content: "In compliance with Consumer Protection (E-Commerce) Rules, 2020, customers may raise grievances via the Help & Support portal or write to our Grievance Officer at support@ceramicry.in. We acknowledge grievances within 48 hours and aim to resolve within 30 days."
+        content: "In compliance with Consumer Protection (E-Commerce) Rules, 2020, customers may raise grievances via the Help & Support portal or write to our Grievance Officer at ceramicry@gmail.com. We acknowledge grievances within 48 hours and aim to resolve within 30 days."
       }
     ]
 

@@ -60,19 +60,23 @@ Rails.application.configure do
 
   # Ignore bad email addresses and do not raise email delivery errors.
   # Set this to true and configure the email server for immediate delivery to raise delivery errors.
-  config.action_mailer.raise_delivery_errors = false
+  config.action_mailer.raise_delivery_errors = true
 
   # SMTP settings for user notifications
+  config.action_mailer.perform_deliveries = true
   config.action_mailer.default_url_options = { host: ENV.fetch("MAILER_HOST", "ceramicry.onrender.com") }
   config.action_mailer.delivery_method = :smtp
+
   config.action_mailer.smtp_settings = {
-    address: ENV.fetch("SMTP_ADDRESS", "smtp.gmail.com"),
-    port: ENV.fetch("SMTP_PORT", 587).to_i,
-    user_name: ENV.fetch("SMTP_USERNAME", nil),
-    password: ENV.fetch("SMTP_PASSWORD", nil),
-    authentication: "plain",
-    enable_starttls_auto: true,
-    domain: ENV.fetch("SMTP_DOMAIN", "ceramicry.onrender.com")
+    :address              => ENV['SMTP_ADDRESS'],
+    :port                 => ENV['SMTP_PORT'],
+    :domain               => 'ceramicry.onrender.com',
+    :user_name            => ENV['SMTP_USERNAME'],
+    :password             => ENV['SMTP_PASSWORD'],
+    :authentication       => 'login',
+    :enable_starttls_auto => true,
+    :open_timeout         => 10,
+    :read_timeout         => 15
   }
 
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to
