@@ -75,7 +75,6 @@ Rails.application.configure do
 
   if ENV["SMTP_API_KEY"].present?
     config.action_mailer.delivery_method = :brevo_api
-    config.action_mailer.brevo_api_settings = { api_key: ENV["SMTP_API_KEY"] }
   elsif ENV["SMTP_USERNAME"].present? && ENV["SMTP_PASSWORD"].present?
     config.action_mailer.delivery_method = :smtp
     config.action_mailer.smtp_settings = {
