@@ -559,7 +559,7 @@ class ShiprocketFulfillmentService
         after_data: { title: title, message: message, order_number: order&.order_number }
       )
       settings = BusinessSetting.current
-      if settings.email_enabled? && ENV["SMTP_USERNAME"].present? && settings.support_email.present?
+      if settings.email_enabled? && (ENV["SMTP_API_KEY"].present? || ENV["SMTP_USERNAME"].present?) && settings.support_email.present?
         NotificationMailer.generic_notification(
           settings.support_email,
           "[Ceramicry Shiprocket Alert] #{title}",
