@@ -20,6 +20,8 @@ services:
       - key: RAILS_MASTER_KEY
         sync: false
       - key: WEB_CONCURRENCY
-        value: 2
+        value: 0
+      - key: MALLOC_ARENA_MAX
+        value: "2"
       - key: SOLID_QUEUE_IN_PUMA
         value: "true"

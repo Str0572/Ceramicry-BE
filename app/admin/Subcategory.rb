@@ -51,7 +51,8 @@ ActiveAdmin.register Subcategory do
 
   controller do
     def find_resource
-      Subcategory.find_by!(slug: params[:id])
+      id = params[:id].to_s
+      scoped_collection.find_by(slug: id) || scoped_collection.find(id)
     end
   end
   action_item :import, only: :index do

@@ -70,7 +70,8 @@ ActiveAdmin.register LegalPage do
 
   controller do
     def find_resource
-      LegalPage.find_by!(slug: params[:id])
+      id = params[:id].to_s
+      scoped_collection.find_by(slug: id) || scoped_collection.find(id)
     end
   end
 
@@ -96,6 +97,7 @@ ActiveAdmin.register AuditLog do
     column :resource_id
     column :ip_address
     column :created_at
+    actions
   end
 
   filter :action
@@ -159,6 +161,7 @@ ActiveAdmin.register AdminLoginHistory do
     column :suspicious
     column :failure_reason
     column :logged_in_at
+    actions
   end
 end
 
@@ -180,7 +183,7 @@ ActiveAdmin.register_page "System Health & Monitoring" do
       para "Database: #{db_ok ? 'CONNECTED' : 'ERROR'}"
       para "Cashfree Gateway: #{ENV['CASHFREE_APP_ID'].present? && ENV['CASHFREE_SECRET_KEY'].present? ? 'Configured' : 'Missing Credentials'}"
       para "Shiprocket API: #{ENV['SHIPROCKET_EMAIL'].present? && ENV['SHIPROCKET_PASSWORD'].present? ? 'Configured' : (ENV['SHIPROCKET_MOCK'] == 'true' ? 'Sandbox Mock Mode' : 'Missing Credentials')}"
-      para "SMTP Mailer: #{ENV['SMTP_USERNAME'].present? ? 'Configured' : 'Not Configured'}"
+      para "Email Mailer: #{ENV['SMTP_API_KEY'].present? ? 'Configured (Brevo API)' : (ENV['SMTP_USERNAME'].present? ? 'Configured (SMTP)' : 'Not Configured')}"
       para "Backup Schedule: Daily at 2:00 AM (Retention: #{ENV.fetch('DB_BACKUP_RETENTION_DAYS', 14)} days)"
       div do
         link_to "Queue Manual Database Backup", admin_system_health_monitoring_run_backup_path, method: :post, class: "button"
