@@ -16,12 +16,14 @@ end
 ActiveAdmin.register AutomaticDiscount do
   menu parent: "Marketing & Discovery", priority: 2
   permit_params :name, :discount_type, :scope_type, :discount_value, :max_discount_amount,
-                :min_order_amount, :buy_quantity, :get_quantity, :starts_at, :ends_at, :active, :priority
+                :min_order_amount, :buy_quantity, :get_quantity, :starts_at, :ends_at, :active, :priority,
+                target_product_ids: [], target_category_ids: []
 
   index do
     column :name
     column :discount_type
     column :scope_type
+    column("Targets") { |d| d.target_ids.presence&.join(", ") || "-" }
     column :discount_value
     column :min_order_amount
     column :active
@@ -34,7 +36,12 @@ ActiveAdmin.register AutomaticDiscount do
     f.inputs "Automatic Discount" do
       f.input :name
       f.input :discount_type, as: :select, collection: AutomaticDiscount::DISCOUNT_TYPES
-      f.input :scope_type, as: :select, collection: AutomaticDiscount::SCOPE_TYPES
+      f.input :scope_type, as: :select, collection: AutomaticDiscount::SCOPE_TYPES,
+              hint: "all / flash_sale apply to the whole cart. product / category need a selection below."
+      f.input :target_product_ids, as: :select, multiple: true, collection: Product.order(:name).pluck(:name, :id),
+              label: "Products (when scope = product)"
+      f.input :target_category_ids, as: :select, multiple: true, collection: Category.order(:name).pluck(:name, :id),
+              label: "Categories (when scope = category)"
       f.input :discount_value
       f.input :max_discount_amount
       f.input :min_order_amount

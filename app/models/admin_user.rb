@@ -1,6 +1,6 @@
 class AdminUser < ApplicationRecord
   devise :database_authenticatable,
-         :recoverable, :rememberable, :validatable
+         :recoverable, :rememberable, :validatable, :timeoutable
 
   has_many :admin_login_histories, dependent: :destroy
   has_many :assigned_tickets, class_name: "SupportTicket", foreign_key: :assigned_admin_id, dependent: :nullify

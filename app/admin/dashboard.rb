@@ -4,28 +4,37 @@ ActiveAdmin.register_page "Dashboard" do
   page_action :export_sales_csv, method: :get do
     from_date = params[:from].present? ? Date.parse(params[:from]).beginning_of_day : 30.days.ago.beginning_of_day
     to_date = params[:to].present? ? Date.parse(params[:to]).end_of_day : Time.current.end_of_day
-    orders = Order.includes(:account).where(created_at: from_date..to_date).order(created_at: :desc)
+    orders = Order.includes(:account, :refunds, :order_items, :payment_transactions).where(created_at: from_date..to_date).order(created_at: :desc)
 
-    csv_data = CSV.generate(headers: true) do |csv|
-      csv << [ "Order Number", "Invoice Number", "Date", "Customer", "Status", "Payment Method", "Payment Status", "Subtotal", "Discount", "CGST", "SGST", "IGST", "Shipping", "Total" ]
+    totals = Hash.new(0.to_d)
+    csv_data = ReportCsv.generate do |csv|
+      csv << [ "Order Number", "Order Date (IST)", "Invoice Number", "Invoice Date (IST)", "Customer", "Buyer GSTIN", "Place of Supply",
+               "Status", "Payment Method", "Payment Status", "Gateway Payment ID", "Items (qty)", "Gross Value", "Discount",
+               "Taxable Value", "CGST", "SGST", "IGST", "Shipping (incl. tax)", "Invoice Total", "Refunded", "Net Received" ]
       orders.each do |o|
+        discount = o.discount_amount.to_d + o.automatic_discount_amount.to_d
+        refunded = o.refunds.select { |r| r.status == "completed" }.sum { |r| r.amount.to_d }
+        paid = o.payment_status.in?(%w[paid partially_refunded refunded])
+        net = paid ? o.total_amount.to_d - refunded : 0.to_d
+        payment_id = o.payment_transactions.find { |t| t.status == "successful" }&.gateway_payment_id
+        taxable = o.taxable_amount.presence || (o.subtotal.to_d - discount)
         csv << [
-          o.order_number,
-          o.invoice_number,
-          o.created_at.strftime("%Y-%m-%d %H:%M"),
-          o.account&.full_name,
-          o.status,
-          o.payment_method,
-          o.payment_status,
-          o.subtotal.to_f,
-          (o.discount_amount.to_d + o.automatic_discount_amount.to_d).to_f,
-          o.cgst_amount.to_f,
-          o.sgst_amount.to_f,
-          o.igst_amount.to_f,
-          o.shipping_amount.to_f,
-          o.total_amount.to_f
+          o.order_number, o.created_at, o.invoice_number, o.invoice_issued_at, o.account&.full_name, o.buyer_gstin, o.place_of_supply,
+          o.status, o.payment_method, o.payment_status, payment_id, o.order_items.sum(&:quantity), o.subtotal, discount,
+          taxable, o.cgst_amount, o.sgst_amount, o.igst_amount, o.shipping_amount, o.total_amount, refunded, net
         ]
+        if paid
+          %i[subtotal cgst_amount sgst_amount igst_amount shipping_amount total_amount].each { |k| totals[k] += o.public_send(k).to_d }
+          totals[:discount] += discount
+          totals[:taxable] += taxable.to_d
+          totals[:refunded] += refunded
+          totals[:net] += net
+        end
       end
+      csv << []
+      csv << [ "TOTAL (paid orders only)", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, totals[:subtotal], totals[:discount],
+               totals[:taxable], totals[:cgst_amount], totals[:sgst_amount], totals[:igst_amount], totals[:shipping_amount],
+               totals[:total_amount], totals[:refunded], totals[:net] ]
     end
 
     send_data csv_data, filename: "ceramicry-sales-#{Date.current}.csv", type: "text/csv"
@@ -61,11 +70,13 @@ ActiveAdmin.register_page "Dashboard" do
     non_cancelled = scoped_orders.where.not(status: %w[cancelled payment_failed])
     revenue_orders = scoped_orders.where(status: %w[confirmed processing packed ready_to_ship shipped in_transit out_for_delivery delivered])
 
-    gross_sales = non_cancelled.sum(:subtotal).to_d
-    discounts_total = non_cancelled.sum("discount_amount + automatic_discount_amount").to_d
+    # Sales figures use the same set of orders as "Total Revenue" (confirmed up to delivered), so the cards agree
+    # with each other and with the downloadable sales register. Unpaid and cancelled orders are not sales.
+    gross_sales = revenue_orders.sum(:subtotal).to_d
+    discounts_total = revenue_orders.sum("discount_amount + automatic_discount_amount").to_d
     refunds_total = Refund.where(created_at: from_date..to_date, status: %w[initiated completed]).sum(:amount).to_d
-    shipping_revenue = non_cancelled.sum(:shipping_amount).to_d
-    shipping_expenses = non_cancelled.sum("COALESCE(shipping_cost_actual, 0)").to_d
+    shipping_revenue = revenue_orders.sum(:shipping_amount).to_d
+    shipping_expenses = revenue_orders.sum("COALESCE(shipping_cost_actual, 0)").to_d
     gateway_fees = PaymentTransaction.where(created_at: from_date..to_date, status: %w[successful partially_refunded refunded]).sum(:gateway_fee).to_d
     net_sales = [ gross_sales - discounts_total - refunds_total, 0.to_d ].max
     total_revenue = revenue_orders.sum(:total_amount).to_d
@@ -82,12 +93,12 @@ ActiveAdmin.register_page "Dashboard" do
     status_counts = scoped_orders.group(:status).count
     failed_payments_count = PaymentTransaction.where(created_at: from_date..to_date, status: "failed").count
     cod_pending_total = CodCollection.where(status: "pending").sum(:expected_amount).to_d
-    return_requests_open = ReturnRequest.where(status: %w[requested approved received]).count
+    return_requests_open = ReturnRequest.where(status: %w[requested approved pickup_scheduled received inspected]).count
     refunds_pending_count = Refund.where(status: %w[pending initiated]).count
 
     total_customers = Account.where(deleted_at: nil, anonymized_at: nil).count
     new_customers = Account.where(deleted_at: nil, created_at: from_date..to_date).count
-    repeat_customers = Order.where.not(status: "cancelled").group(:account_id).having("COUNT(*) > 1").count.size
+    repeat_customers = Order.where(status: %w[confirmed processing packed ready_to_ship shipped in_transit out_for_delivery delivered returned refunded]).group(:account_id).having("COUNT(*) > 1").count.size
 
     panel "Sales & Financial Overview (#{from_date.to_date} to #{to_date.to_date})" do
       div class: "cr-kpi-grid" do

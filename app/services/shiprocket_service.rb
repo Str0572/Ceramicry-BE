@@ -138,6 +138,36 @@ class ShiprocketService
     )
   end
 
+  # Creates a reverse (customer -> warehouse) order for an approved return.
+  def create_return_order_for(return_request)
+    payload = build_return_payload(return_request)
+
+    if mock_mode?
+      return { "order_id" => rand(1_000_000..9_999_999), "shipment_id" => rand(100_000..999_999), "status" => "RETURN PENDING" }
+    end
+
+    perform_request(
+      method: :post,
+      path: "/orders/create/return",
+      operation: "create_return_order",
+      body: payload,
+      order: return_request.order,
+      timeout: 30
+    )
+  end
+
+  def assign_return_courier(shipment_id, courier_id: nil, order: nil)
+    raise Error, "Shiprocket shipment_id is required" if shipment_id.blank?
+
+    if mock_mode?
+      return { "response" => { "data" => { "awb_code" => "MOCKRET#{rand(1000..9999)}", "courier_name" => "Mock Express" } } }
+    end
+
+    payload = { shipment_id: shipment_id.to_i, is_return: 1 }
+    payload[:courier_id] = courier_id.to_i if courier_id.present?
+    perform_request(method: :post, path: "/courier/assign/awb", operation: "assign_return_awb", body: payload, order: order, timeout: 30)
+  end
+
   def generate_pickup(shipment_ids, order: nil, shiprocket_shipment: nil)
     ids = Array(shipment_ids).map(&:to_i).reject(&:zero?)
     raise Error, "Shipment ID is required for pickup" if ids.empty?
@@ -578,6 +608,64 @@ class ShiprocketService
       breadth: [ max_breadth, 0.5 ].max,
       height: [ total_height, 0.5 ].max,
       weight: [ total_weight, 0.1 ].max
+    }
+  end
+
+  def build_return_payload(return_request)
+    order = return_request.order
+    from = order.shipping_address
+    raise Error, "Order shipping address is missing" unless from
+    raise Error, "Pickup pincode is invalid" unless from.pincode.to_s.match?(/\A[0-9]{6}\z/)
+
+    lines = return_request.return_items.includes(order_item: [ :product, :variant ]).to_a
+    raise Error, "Return has no items" if lines.empty?
+
+    def_w = (@settings.shiprocket_default_weight.presence || ENV.fetch("SHIPROCKET_DEFAULT_WEIGHT", 0.5)).to_f
+    def_l = (@settings.shiprocket_default_length.presence || ENV.fetch("SHIPROCKET_DEFAULT_LENGTH", 10)).to_f
+    def_b = (@settings.shiprocket_default_breadth.presence || ENV.fetch("SHIPROCKET_DEFAULT_BREADTH", 10)).to_f
+    def_h = (@settings.shiprocket_default_height.presence || ENV.fetch("SHIPROCKET_DEFAULT_HEIGHT", 10)).to_f
+    variant = ->(li) { li.order_item.variant }
+
+    warehouse = @settings
+    warehouse_city = ENV["SHIPROCKET_WAREHOUSE_CITY"].presence || warehouse.try(:city).presence
+    raise Error, "Warehouse city is not configured (set SHIPROCKET_WAREHOUSE_CITY)" if warehouse_city.blank? && !mock_mode?
+
+    {
+      order_id: return_request.return_number,
+      order_date: Time.current.strftime("%Y-%m-%d"),
+      channel_id: "",
+      pickup_customer_name: from.name,
+      pickup_last_name: "",
+      pickup_address: from.address_line1,
+      pickup_address_2: from.address_line2.to_s,
+      pickup_city: from.city,
+      pickup_state: from.state,
+      pickup_country: from.country,
+      pickup_pincode: from.pincode,
+      pickup_email: order.account.email,
+      pickup_phone: from.phone,
+      shipping_customer_name: warehouse.business_name.presence || "Warehouse",
+      shipping_last_name: "",
+      shipping_address: warehouse.address.to_s,
+      shipping_address_2: "",
+      shipping_city: warehouse_city.to_s,
+      shipping_country: "India",
+      shipping_pincode: warehouse.pincode,
+      shipping_state: warehouse.state.to_s,
+      shipping_email: ENV["SHIPROCKET_EMAIL"].to_s,
+      shipping_phone: warehouse.support_phone.to_s.gsub(/\D/, "").last(10),
+      order_items: lines.map do |li|
+        oi = li.order_item
+        { name: oi.product_name || oi.product.name, sku: variant.call(li)&.sku || oi.product.sku, units: li.quantity,
+          selling_price: per_unit_paid(oi).to_f, discount: 0, hsn: oi.hsn_code.presence || oi.product&.hsn_code }
+      end,
+      payment_method: "PREPAID",
+      total_discount: 0,
+      sub_total: lines.sum { |li| per_unit_paid(li.order_item) * li.quantity }.round(2).to_f,
+      length: [ lines.map { |li| (variant.call(li)&.length.presence || def_l).to_f }.max || def_l, 0.5 ].max,
+      breadth: [ lines.map { |li| (variant.call(li)&.breadth.presence || def_b).to_f }.max || def_b, 0.5 ].max,
+      height: [ lines.sum { |li| (variant.call(li)&.height.presence || def_h).to_f * li.quantity }, 0.5 ].max,
+      weight: [ lines.sum { |li| (variant.call(li)&.weight.presence || def_w).to_f * li.quantity }, 0.1 ].max
     }
   end
 

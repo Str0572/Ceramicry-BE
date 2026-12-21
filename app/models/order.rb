@@ -157,12 +157,89 @@ class Order < ApplicationRecord
     otp
   end
 
+  # A coupon is only consumed by an order that is still alive: cancelled or unpaid orders give it back.
+  def release_offer_usage!
+    OfferUsage.where(order_id: id).destroy_all
+  end
+
+  # Called when a failed/retried payment finally succeeds so the coupon counts as used again.
+  def ensure_offer_usage!
+    return if offer_id.blank? || OfferUsage.exists?(order_id: id)
+
+    OfferUsage.new(offer_id: offer_id, account_id: account_id, order_id: id, used_at: Time.current).save(validate: false)
+  end
+
+  # A failed order gave its coupon back. Retrying its payment takes the coupon again, and only if the customer
+  # has not used it elsewhere in the meantime, so one customer can never use the same coupon twice.
+  def reclaim_offer_usage!
+    return true if offer_id.blank? || OfferUsage.exists?(order_id: id)
+    return false if offer.blank? || offer.usage_exceeded? || offer.customer_limit_exceeded?(account)
+
+    ensure_offer_usage!
+    true
+  end
+
+  OWNER_ALERT_STATUSES = %w[cancelled delivery_failed ndr_pending rto_initiated rto_delivered].freeze
+
+  # The owner is emailed about the changes that need a decision or an action.
+  def alert_owner_of_status!(new_status)
+    return unless new_status.to_s.in?(OWNER_ALERT_STATUSES)
+
+    AlertService.notify(
+      title: "Order ##{order_number} is #{new_status.to_s.humanize.downcase}",
+      message: "Order ##{order_number} (₹#{total_amount}) changed to #{new_status.to_s.humanize.downcase}. Please review it in the admin panel.",
+      severity: new_status.to_s == "cancelled" ? "info" : "warning", context: { order_number: order_number }
+    )
+  end
+
+  MAX_DELIVERY_OTP_ATTEMPTS = 5
+
+  # Creates the delivery code and tells the customer to share it only with the courier at the door.
+  def announce_delivery_otp!
+    code = generate_delivery_otp!
+    NotificationService.notify(
+      account: account,
+      event_type: "delivery_otp",
+      title: "Delivery code for Order ##{order_number}",
+      message: "Your order is out for delivery. Share code #{code} with the delivery partner only when you receive the parcel.",
+      notifiable: self,
+      action_url: "/orders/#{order_number}",
+      idempotency_key: "delivery_otp_#{id}",
+      send_email: false
+    )
+    # The code is a delivery confirmation, so it is always emailed whatever the marketing preferences are.
+    if account&.email.present?
+      NotificationMailer.generic_notification(
+        account.email,
+        "Your delivery code for Order ##{order_number}",
+        "Your order is out for delivery. Your delivery code is #{code}. Share it with the delivery partner only when you have received your parcel.",
+        "/orders/#{order_number}"
+      ).deliver_later
+    end
+  rescue => e
+    Rails.logger.error("[DeliveryOtp] #{order_number}: #{e.message}")
+  end
+
+
+  def delivery_otp_verified?
+    delivery_otp_verified_at.present?
+  end
+
+  # The OTP the customer shows the courier; only visible to them while the parcel is out for delivery.
+  def delivery_otp_for_customer
+    delivery_otp if status == "out_for_delivery" && !delivery_otp_verified?
+  end
+
   def verify_delivery_otp!(code)
-    return false if delivery_otp.blank? || code.blank?
+    return false if delivery_otp.blank? || code.blank? || delivery_otp_verified?
+    return false if delivery_otp_attempts.to_i >= MAX_DELIVERY_OTP_ATTEMPTS
 
     provided = code.to_s.strip
     stored = delivery_otp.to_s
-    return false unless stored.bytesize == provided.bytesize && ActiveSupport::SecurityUtils.secure_compare(stored, provided)
+    unless stored.bytesize == provided.bytesize && ActiveSupport::SecurityUtils.secure_compare(stored, provided)
+      increment!(:delivery_otp_attempts)
+      return false
+    end
 
     update!(delivery_otp_verified_at: Time.current)
     log_activity!(activity_type: "delivery_otp_verified", description: "Delivery OTP verified", visible_to_customer: true)
@@ -236,6 +313,9 @@ class Order < ApplicationRecord
       )
     end
 
+    release_offer_usage! if new_status.in?(%w[cancelled payment_failed])
+    announce_delivery_otp! if new_status == "out_for_delivery"
+    alert_owner_of_status!(new_status)
     assign_invoice_number! if INVOICE_STATUSES.include?(new_status)
     AutoRefundJob.perform_later(id, "Order cancelled") if new_status == "cancelled" && refund_due_on_cancel?
     NotificationMailer.order_status_updated(account, self, new_status).deliver_later if account&.email.present?

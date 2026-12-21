@@ -1,4 +1,8 @@
 class BusinessSetting < ApplicationRecord
+  # These ids end up inside scripts on every page, so only the exact public formats are accepted.
+  validates :gtm_container_id, format: { with: /\AGTM-[A-Z0-9]{4,10}\z/, message: "must look like GTM-XXXXXXX" }, allow_blank: true
+  validates :ga4_measurement_id, format: { with: /\AG-[A-Z0-9]{6,12}\z/, message: "must look like G-XXXXXXXXXX" }, allow_blank: true
+  validates :meta_pixel_id, format: { with: /\A[0-9]{8,20}\z/, message: "must be the numeric Pixel ID (8 to 20 digits)" }, allow_blank: true
   validates :business_name, :legal_name, :state, :support_email, :invoice_prefix, :credit_note_prefix, presence: true
   # "PREFIX/2627/00001" must stay within the 16-character limit of Rule 46 of the CGST Rules.
   validates :invoice_prefix, :credit_note_prefix, length: { maximum: 5 }, format: { with: %r{\A[A-Z0-9\-]+\z}, message: "may only use capital letters, digits and hyphens" }
@@ -65,6 +69,7 @@ class BusinessSetting < ApplicationRecord
       ga4_measurement_id: ga4_measurement_id,
       meta_pixel_id: meta_pixel_id,
       google_ads_id: google_ads_id,
+      gtm_container_id: gtm_container_id,
       legal_name: legal_name,
       address: address,
       gstin: gstin,

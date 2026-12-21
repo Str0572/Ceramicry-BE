@@ -58,6 +58,12 @@ class PaymentConfirmationService
       order.update_status!("confirmed", notes: note, created_by: nil)
     end
     remove_ordered_items_from_cart!(order)
+    order.ensure_offer_usage!
+    AlertService.notify(
+      title: "New paid order ##{order.order_number}",
+      message: "#{order.account&.full_name.presence || 'A customer'} paid ₹#{order.total_amount} online for order ##{order.order_number}. It is ready to pack.",
+      severity: "info", context: { order_number: order.order_number }
+    )
     if order.account&.email.present?
       NotificationMailer.payment_confirmed(order.account, order, gateway_payment_id).deliver_later
     end

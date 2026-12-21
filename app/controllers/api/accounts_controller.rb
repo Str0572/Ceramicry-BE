@@ -58,8 +58,20 @@ module Api
         return render_error("Incorrect password", status: :unauthorized, code: "invalid_password", field: "password")
       end
 
+      blockers = current_user.deletion_blockers
+      if blockers.any?
+        return render_error("Your account cannot be deleted yet: #{blockers.join('; ')}. Please wait until they are completed.",
+                            code: "deletion_blocked")
+      end
+
       AuditLog.record!(action: "account_deletion_requested", resource: current_user, actor: current_user, ip_address: request.remote_ip)
+      address = current_user.email
       current_user.anonymize_and_deactivate!
+      # The address is wiped by the line above, so the confirmation goes to the copy kept before it.
+      NotificationMailer.generic_notification(
+        address, "Your Ceramicry account has been deleted",
+        "Your account and personal details have been removed as you asked. Tax invoices stay on record as the law requires. If this was not you, please contact our support right away."
+      ).deliver_later if address.present?
       render_success(nil, message: "Your account has been deactivated and personal details anonymized. Statutory tax invoices remain retained as required by law.")
     end
 

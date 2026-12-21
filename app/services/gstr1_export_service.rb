@@ -70,7 +70,7 @@ class Gstr1ExportService
   end
 
   def b2b_csv
-    CSV.generate do |csv|
+    ReportCsv.generate(with_bom: false) do |csv|
       csv << [ "GSTIN/UIN of Recipient", "Receiver Name", "Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply",
               "Reverse Charge", "Applicable % of Tax Rate", "Invoice Type", "E-Commerce GSTIN", "Rate", "Taxable Value", "Cess Amount" ]
       invoices.select { |o| o.buyer_gstin.present? }.each do |o|
@@ -83,7 +83,7 @@ class Gstr1ExportService
   end
 
   def b2cl_csv
-    CSV.generate do |csv|
+    ReportCsv.generate(with_bom: false) do |csv|
       csv << [ "Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply", "Applicable % of Tax Rate", "Rate",
               "Taxable Value", "Cess Amount", "E-Commerce GSTIN" ]
       b2cl_orders.each do |o|
@@ -108,7 +108,7 @@ class Gstr1ExportService
       cn_rate_rows(cn).each { |rate, taxable| summary[[ pos(cn.order), rate ]] -= taxable }
     end
 
-    CSV.generate do |csv|
+    ReportCsv.generate(with_bom: false) do |csv|
       csv << [ "Type", "Place Of Supply", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount", "E-Commerce GSTIN" ]
       summary.sort.each { |(place, rate), taxable| csv << [ "OE", place, nil, rate.to_f, taxable.round(2).to_f, 0, nil ] }
     end
@@ -146,7 +146,7 @@ class Gstr1ExportService
       end
     end
 
-    CSV.generate do |csv|
+    ReportCsv.generate(with_bom: false) do |csv|
       csv << [ "HSN", "Description", "UQC", "Total Quantity", "Total Value", "Rate", "Taxable Value",
               "Integrated Tax Amount", "Central Tax Amount", "State/UT Tax Amount", "Cess Amount" ]
       summary.sort_by { |(hsn, rate), _| [ hsn.to_s, rate ] }.each do |(hsn, rate), r|
@@ -170,7 +170,7 @@ class Gstr1ExportService
   end
 
   def credit_notes_csv
-    CSV.generate do |csv|
+    ReportCsv.generate(with_bom: false) do |csv|
       csv << [ "Section", "GSTIN/UIN of Recipient", "Receiver Name", "Note Number", "Note Date", "Original Invoice",
               "Note Type", "Place Of Supply", "Reverse Charge", "Note Value", "Rate", "Taxable Value", "Cess Amount" ]
       credit_notes.each do |cn|

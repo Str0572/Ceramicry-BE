@@ -1,8 +1,8 @@
 ActiveAdmin.register Offer do
   permit_params :code, :discount, :discount_type, :min_order, :max_discount_amount, :description,
                 :active, :starts_at, :expires_at, :usage_limit, :per_customer_limit,
-                :first_order_only, :stackable, :is_public
-
+                :first_order_only, :stackable, :is_public, :eligible_account_ids_csv,
+                applicable_product_ids: [], applicable_category_ids: []
 
   index do
     selectable_column
@@ -34,6 +34,11 @@ ActiveAdmin.register Offer do
       f.input :per_customer_limit, hint: "Max uses per customer"
       f.input :first_order_only
       f.input :stackable
+      f.input :applicable_product_ids, as: :select, multiple: true, collection: Product.order(:name).pluck(:name, :id),
+              hint: "Leave empty to apply to every product. Pick products to limit the coupon to them."
+      f.input :applicable_category_ids, as: :select, multiple: true, collection: Category.order(:name).pluck(:name, :id),
+              hint: "Leave empty to apply to every category."
+      f.input :eligible_account_ids_csv, label: "Only these customer IDs", hint: "Optional, comma separated account IDs. Empty means everyone (subject to Public)."
       f.input :starts_at, as: :datetime_picker
       f.input :expires_at, as: :datetime_picker
       f.input :active
@@ -53,6 +58,9 @@ ActiveAdmin.register Offer do
       row :per_customer_limit
       row :first_order_only
       row :stackable
+      row("Applies to products") { |o| o.applicable_product_ids.presence ? Product.where(id: o.applicable_product_ids).pluck(:name).join(", ") : "All" }
+      row("Applies to categories") { |o| o.applicable_category_ids.presence ? Category.where(id: o.applicable_category_ids).pluck(:name).join(", ") : "All" }
+      row("Only customers") { |o| o.eligible_account_ids.presence ? o.eligible_account_ids.join(", ") : "Everyone" }
       row :starts_at
       row :expires_at
       row :active

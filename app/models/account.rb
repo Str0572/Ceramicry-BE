@@ -142,7 +142,30 @@ class Account < ApplicationRecord
     }
   end
 
+  OPEN_ORDER_STATUSES = %w[
+    pending pending_payment confirmed processing packed ready_to_ship shipped in_transit out_for_delivery
+    delivery_failed ndr_pending rto_initiated rto_in_transit return_requested return_approved
+    refund_pending refund_initiated
+  ].freeze
+  OPEN_RETURN_STATUSES = %w[requested approved pickup_scheduled received inspected].freeze
+
+  # Reasons the account cannot be deleted yet (empty when it is safe).
+  def deletion_blockers
+    blockers = []
+    open_orders = orders.where(status: OPEN_ORDER_STATUSES).count
+    blockers << "#{open_orders} order(s) are still in progress" if open_orders.positive?
+    open_returns = return_requests.where(status: OPEN_RETURN_STATUSES).count
+    blockers << "#{open_returns} return request(s) are still open" if open_returns.positive?
+    open_refunds = Refund.where(order_id: orders.select(:id), status: %w[pending initiated]).count
+    blockers << "#{open_refunds} refund(s) are still being processed" if open_refunds.positive?
+    open_tickets = support_tickets.where.not(status: %w[resolved closed]).count
+    blockers << "#{open_tickets} support ticket(s) are still open" if open_tickets.positive?
+    blockers
+  end
+
   def anonymize_and_deactivate!
+    raise ActiveRecord::RecordNotDestroyed.new("Account has open orders, returns or refunds", self) if deletion_blockers.any?
+
     transaction do
       revoke_all_tokens!
       cart&.cart_items&.delete_all
@@ -150,6 +173,7 @@ class Account < ApplicationRecord
       abandoned_cart_events.update_all(status: "opted_out")
 
       if orders.exists?
+        clear_personal_addresses!
         anon_email = "deleted_#{id}_#{SecureRandom.hex(4)}@anonymized.ceramicry.local"
         update_columns(
           full_name: "Deleted User",
@@ -163,12 +187,19 @@ class Account < ApplicationRecord
           deleted_at: Time.current
         )
       else
-        destroy!
+        # acts_as_paranoid only hides the row; an account that never ordered has no tax records, so erase it fully.
+        destroy_fully!
       end
     end
   end
 
   private
+
+  # Addresses printed on past orders/invoices must stay (tax records); every other saved address is removed.
+  def clear_personal_addresses!
+    used = Order.where(account_id: id).pluck(:shipping_address_id, :billing_address_id).flatten.compact.uniq
+    all_addresses.where.not(id: used).destroy_all
+  end
 
   def normalize_fields
     self.email = email.to_s.strip.downcase if email.present?

@@ -24,7 +24,11 @@ module Api
       cf_payment_id = payload.dig("data", "payment", "cf_payment_id")
       cf_refund_id = payload.dig("data", "refund", "cf_refund_id")
 
-      event_key = Digest::SHA256.hexdigest("#{event_type}:#{order_number}:#{cf_payment_id}:#{cf_refund_id}:#{payment_status}:#{refund_status}")
+      # event_time makes two genuinely different events with the same status distinct, while a Cashfree
+      # retry of the same event (same event_time) is still recognised as a duplicate.
+      event_time = payload["event_time"].presence || payload.dig("data", "payment", "payment_time").presence ||
+                   payload.dig("data", "refund", "processed_at").presence || payload.dig("data", "refund", "created_at")
+      event_key = Digest::SHA256.hexdigest("#{event_type}:#{order_number}:#{cf_payment_id}:#{cf_refund_id}:#{payment_status}:#{refund_status}:#{event_time}")
       existing_event = WebhookEvent.find_by(provider: "cashfree", event_key: event_key)
       return head :ok if existing_event&.status.in?(%w[processed ignored])
 
@@ -100,7 +104,11 @@ module Api
       order.with_lock do
         refund = order.refunds.find_by(gateway_refund_id: cf_refund_id.to_s) if cf_refund_id.present?
         refund ||= order.refunds.find_by(refund_number: payload.dig("data", "refund", "refund_id").to_s)
-        return unless refund
+        unless refund
+          # A refund we did not create (for example one issued from the Cashfree dashboard).
+          record_external_refund(order, cf_refund_id, refund_status, payload)
+          return
+        end
 
         case refund_status
         when "SUCCESS"
@@ -123,6 +131,34 @@ module Api
           order.update_status!("refunded", notes: "Refund processed via Cashfree webhook.", created_by: nil)
         end
       end
+    end
+
+    # Books a refund that was created outside this app so the order, ledger and GST credit note stay correct.
+    def record_external_refund(order, cf_refund_id, refund_status, payload)
+      return unless refund_status.in?(%w[SUCCESS PENDING ONHOLD]) && cf_refund_id.present?
+
+      info = payload.dig("data", "refund") || {}
+      amount = info["refund_amount"].to_d.round(2)
+      return if amount <= 0
+
+      balance = RefundService.refundable_balance(order)
+      refund = order.refunds.create!(
+        payment_transaction: order.payment_transactions.successful.order(created_at: :desc).first,
+        amount: amount,
+        reason: info["refund_note"].presence || "Refund issued from Cashfree dashboard",
+        status: refund_status == "SUCCESS" ? "completed" : "initiated",
+        gateway_refund_id: cf_refund_id.to_s,
+        gateway_response: payload,
+        processed_at: refund_status == "SUCCESS" ? Time.current : nil
+      )
+      RefundService.finalize!(order: order, refund: refund, reason: refund.reason, admin: nil, return_request: nil)
+
+      AlertService.notify(
+        title: "Refund recorded from Cashfree dashboard (#{order.order_number})",
+        message: "Refund #{refund.refund_number} of Rs #{amount} (#{refund.status}) was created outside the app and has been recorded.",
+        severity: amount > balance + 0.01.to_d ? "critical" : "info",
+        context: { order_number: order.order_number, cf_refund_id: cf_refund_id.to_s }
+      )
     end
 
     def handle_payment_failure(order, payload, event_key)

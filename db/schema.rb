@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_110000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -225,6 +225,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
     t.text "shiprocket_last_error"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "gtm_container_id"
   end
 
   create_table "cart_items", force: :cascade do |t|
@@ -630,6 +631,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
     t.string "buyer_legal_name"
     t.string "checkout_idempotency_key"
     t.string "cart_signature"
+    t.string "delivery_otp"
+    t.datetime "delivery_otp_verified_at"
+    t.integer "delivery_otp_attempts", default: 0, null: false
     t.index ["account_id", "checkout_idempotency_key"], name: "index_orders_on_account_and_idempotency_key", unique: true, where: "(checkout_idempotency_key IS NOT NULL)"
     t.index ["account_id"], name: "index_orders_on_account_id"
     t.index ["billing_address_id"], name: "index_orders_on_billing_address_id"
@@ -863,10 +867,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_180000) do
     t.datetime "refunded_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "sr_return_order_id"
+    t.string "sr_return_shipment_id"
+    t.string "return_awb_code"
+    t.string "return_courier_name"
+    t.datetime "return_pickup_booked_at"
+    t.text "return_pickup_error"
     t.index ["account_id"], name: "index_return_requests_on_account_id"
     t.index ["order_id"], name: "index_return_requests_on_order_id"
+    t.index ["return_awb_code"], name: "index_return_requests_on_return_awb_code"
     t.index ["return_number"], name: "index_return_requests_on_return_number", unique: true
     t.index ["reviewed_by_id"], name: "index_return_requests_on_reviewed_by_id"
+    t.index ["sr_return_shipment_id"], name: "index_return_requests_on_sr_return_shipment_id"
     t.index ["status"], name: "index_return_requests_on_status"
   end
 

@@ -25,7 +25,13 @@ class ProcessShiprocketWebhookJob < ApplicationJob
 
     shipment = find_shipment(awb_code: awb_code, shipment_id: shipment_id, sr_order_id: sr_order_id)
     if shipment.nil?
-      webhook_record.update!(status: "ignored", processed_at: Time.current)
+      return_request = find_return_request(awb_code: awb_code, shipment_id: shipment_id)
+      if return_request
+        ReturnPickupService.apply_tracking!(return_request: return_request, normalized_status: ShiprocketStatusMapper.normalize(event_id, status_text))
+        webhook_record.update!(status: "processed", error_message: nil, processed_at: Time.current)
+      else
+        webhook_record.update!(status: "ignored", processed_at: Time.current)
+      end
       return
     end
 
@@ -54,6 +60,12 @@ class ProcessShiprocketWebhookJob < ApplicationJob
   end
 
   private
+
+  def find_return_request(awb_code:, shipment_id:)
+    return ReturnRequest.find_by(return_awb_code: awb_code) if awb_code.present? && ReturnRequest.exists?(return_awb_code: awb_code)
+
+    ReturnRequest.find_by(sr_return_shipment_id: shipment_id) if shipment_id.present?
+  end
 
   def find_shipment(awb_code:, shipment_id:, sr_order_id:)
     return ::ShiprocketShipment.find_by(awb_code: awb_code) if awb_code.present? && ::ShiprocketShipment.exists?(awb_code: awb_code)

@@ -1,0 +1,12 @@
+# Words that mean the same thing in the shop. Searching for any word in a group also finds the others.
+# Add or edit lines freely: one group per line, words separated by commas. English and Hindi/Hinglish are fine.
+groups:
+  - [plate, plates, dish, dishes, thali, platter, dinner plate, tashtari]
+  - [cup, cups, mug, mugs, tea cup, coffee cup, teacup, pyala, pyali]
+  - [bowl, bowls, katori, soup bowl, serving bowl, cereal bowl]
+  - [glass, glasses, tumbler, tumblers]
+  - [dinner set, dinnerware, tableware, crockery, dining set]
+  - [jar, jars, container, canister, storage jar]
+  - [teapot, kettle, tea pot]
+  - [spoon, spoons, chamach, cutlery]
+  - [vase, vases, flower pot, planter]

@@ -88,6 +88,7 @@ class ReturnProcessingService
       return_request.update!(status: "approved", reviewed_by: admin, approved_at: Time.current)
       return_request.order.update_status!("return_approved", notes: "Return #{return_request.return_number} approved", created_by: admin)
     end
+    BookReturnPickupJob.perform_later(return_request.id) if ShiprocketService.credentials_configured? || ENV["SHIPROCKET_MOCK"] == "true"
     NotificationService.notify(
       account: return_request.account,
       event_type: "return_approved",

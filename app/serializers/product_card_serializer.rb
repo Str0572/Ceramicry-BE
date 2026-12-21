@@ -13,15 +13,15 @@ class ProductCardSerializer < ActiveModel::Serializer
   end
 
   def price
-    primary_variant&.price&.to_f
+    (sale&.price || primary_variant&.price)&.to_f
   end
 
   def original_price
-    primary_variant&.original_price&.to_f
+    (sale&.original_price || primary_variant&.original_price)&.to_f
   end
 
   def discount_percentage
-    primary_variant&.discount_percentage.to_i
+    sale ? sale.percent : primary_variant&.discount_percentage.to_i
   end
 
   def in_stock
@@ -48,6 +48,12 @@ class ProductCardSerializer < ActiveModel::Serializer
   end
 
   private
+
+  def sale
+    return @sale if defined?(@sale)
+
+    @sale = primary_variant && SalePricing.for(primary_variant)
+  end
 
   def live_variants
     @live_variants ||= object.variants.reject(&:deleted?)

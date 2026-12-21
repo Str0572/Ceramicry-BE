@@ -16,17 +16,25 @@ module Importers
 
       raise "name, slug, sku, subcategory_slug, material, pieces_count required" if [ name, slug, sku, sub_slug, material, pieces_count ].any?(&:blank?)
 
-      subcategory = Subcategory.find_by!(slug: sub_slug)
+      subcategory = Subcategory.find_by(slug: sub_slug) || raise("No subcategory with slug \"#{sub_slug}\". Import it first.")
       product = Product.find_or_initialize_by(slug: slug)
       product.name = name
       product.sku = sku
       product.subcategory = subcategory
       product.material = material
-      product.pieces_count = pieces_count.to_i
+      product.pieces_count = whole_number(pieces_count, "pieces_count")
       product.brand = brand
       product.is_featured = is_featured unless is_featured.nil?
       product.is_new = is_new unless is_new.nil?
-      product.tax_rate = (tax_rate.presence || 0).to_f
+      product.tax_rate = tax_rate.present? ? amount(tax_rate, "tax_rate") : 0
+      # Optional columns: left alone when the column is absent or empty, so a re-import never wipes saved values.
+      product.hsn_code = row["hsn_code"].to_s.strip if row["hsn_code"].to_s.strip.present?
+      product.description = row["description"].to_s.strip if row["description"].to_s.strip.present?
+      product.tax_category = row["tax_category"].to_s.strip if row["tax_category"].to_s.strip.present?
+      tax_inclusive = normalize_bool(row["tax_inclusive"])
+      product.tax_inclusive = tax_inclusive unless tax_inclusive.nil?
+      active = normalize_bool(row["active"])
+      product.active = active unless active.nil?
       if product.new_record?
         product.save!
         @results[:created] += 1

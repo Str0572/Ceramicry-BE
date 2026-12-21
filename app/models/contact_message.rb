@@ -3,6 +3,7 @@ class ContactMessage < ApplicationRecord
   STATUSES = %w[new in_progress resolved].freeze
 
   before_validation :normalize_fields
+  after_create_commit :email_to_owner
 
   validates :name, presence: true, length: { minimum: 2, maximum: 100 }
   validates :email, presence: true, format: { with: URI::MailTo::EMAIL_REGEXP }
@@ -13,6 +14,17 @@ class ContactMessage < ApplicationRecord
   validates :status, inclusion: { in: STATUSES }
 
   private
+
+  # Every enquiry is saved here AND mailed to the owner, who answers it from the mailbox.
+  def email_to_owner
+    NotificationMailer.contact_message_received(self).deliver_later
+    NotificationMailer.generic_notification(
+      email, "We received your message: #{subject}".truncate(120),
+      "Hello #{name}, thank you for contacting Ceramicry. We have received your message and will reply by email soon."
+    ).deliver_later
+  rescue StandardError => e
+    Rails.logger.error("[ContactMessage] owner email failed for ##{id}: #{e.message}")
+  end
 
   def normalize_fields
     self.name = name.to_s.strip if name.present?

@@ -26,20 +26,41 @@ module Api
 
     def suggestions
       q = params[:q].to_s.strip
-      return render_success({ products: [], categories: [], subcategories: [] }) if q.length < 2
+      return render_success({ products: [], categories: [], subcategories: [], related: [], popular: [] }) if q.length < 2
 
-      payload = Rails.cache.fetch("search/suggestions/#{catalog_version}/#{Digest::SHA256.hexdigest(q.downcase)}", expires_in: 3.minutes) do
-        products = Product.active.where(id: Variant.active.select(:product_id))
-                          .search_by_query(q)
-                          .order(Arel.sql(Product.search_rank_sql(q) + " DESC"))
-                          .includes(Product::CARD_RELATIONS)
-                          .limit(6)
-        like = "%#{ActiveRecord::Base.sanitize_sql_like(q.downcase)}%"
+      payload = Rails.cache.fetch("search/suggestions/v2/#{catalog_version}/#{Digest::SHA256.hexdigest(q.downcase)}", expires_in: 3.minutes) do
+        live = Product.active.where(id: Variant.active.select(:product_id))
+        products = live.search_by_query(q)
+                       .order(Arel.sql(Product.search_rank_sql(q) + " DESC"))
+                       .includes(Product::CARD_RELATIONS)
+                       .limit(6).to_a
+
+        # Every word the shopper might mean also finds its collections ("plate" shows Dinner Plates).
+        words = [ q ] + SearchSynonyms.alternates(q)
+        patterns = words.map { |w| "%#{ActiveRecord::Base.sanitize_sql_like(w.downcase)}%" }
+        categories = Category.where(patterns.map { "name ILIKE ?" }.join(" OR "), *patterns).limit(3)
+        subcategories = Subcategory.includes(:category).where(patterns.map { "subcategories.name ILIKE ?" }.join(" OR "), *patterns).limit(4)
+
+        # "You may also like": same collections as the matches, minus what is already listed.
+        related = []
+        if products.any?
+          related = live.where(subcategory_id: products.map(&:subcategory_id).compact.uniq)
+                        .where.not(id: products.map(&:id))
+                        .order(is_featured: :desc, reviews_count: :desc)
+                        .includes(Product::CARD_RELATIONS).limit(4).to_a
+        end
+
+        # Nothing matched: offer popular products instead of a dead end.
+        popular = products.empty? ? live.order(is_featured: :desc, reviews_count: :desc).includes(Product::CARD_RELATIONS).limit(4).to_a : []
+        as_cards = ->(list) { ActiveModelSerializers::SerializableResource.new(list, each_serializer: ProductCardSerializer).as_json }
+
         {
-          products: ActiveModelSerializers::SerializableResource.new(products, each_serializer: ProductCardSerializer).as_json,
-          categories: Category.where("name ILIKE ?", like).limit(3).map { |c| { name: c.name, slug: c.slug } },
-          subcategories: Subcategory.includes(:category).where("subcategories.name ILIKE ?", like).limit(4)
-                                    .map { |s| { name: s.name, slug: s.slug, category_slug: s.category&.slug } }
+          products: as_cards.call(products),
+          categories: categories.map { |c| { name: c.name, slug: c.slug } },
+          subcategories: subcategories.map { |sub| { name: sub.name, slug: sub.slug, category_slug: sub.category&.slug } },
+          related: as_cards.call(related),
+          popular: as_cards.call(popular),
+          categories_popular: products.empty? ? Category.order(:name).limit(5).map { |c| { name: c.name, slug: c.slug } } : []
         }
       end
 
@@ -60,11 +81,15 @@ module Api
     end
 
     def show
-      product = Product.active.includes(Product::DETAIL_RELATIONS).find_by(slug: params[:id])
+      # A product without a live variant (no price or stock yet) must not be reachable by direct link either.
+      product = Product.active.where(id: Variant.active.select(:product_id)).includes(Product::DETAIL_RELATIONS).find_by(slug: params[:id])
       unless product
         moved = Product.find_by_current_or_old_slug(params[:id].to_s)
         # The storefront follows this to the new URL (SEO 301 equivalent for an SPA).
-        return render_error("This product has moved", status: :moved_permanently, code: "moved", field: moved.slug) if moved
+        # Only redirect to a product that is really on sale and at a different address, never in a loop.
+        if moved && moved.slug != params[:id].to_s && moved.active? && moved.variants.active.exists?
+          return render_error("This product has moved", status: :moved_permanently, code: "moved", field: moved.slug)
+        end
 
         return render_error("Product not found", status: :not_found, code: "not_found")
       end

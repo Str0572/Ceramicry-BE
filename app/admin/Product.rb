@@ -25,6 +25,9 @@ ActiveAdmin.register Product do
     column :hsn_code
     column("GST %") { |p| "#{p.tax_rate.to_f}%" }
     column :active
+    column("On website?") do |p|
+      p.variants.active.any? ? status_tag("Visible", class: "ok") : status_tag("Hidden - no variant", class: "error")
+    end
     column :material
     column("Subcategory") { |p| p.subcategory&.name }
     column("Available Stock") do |p|
@@ -107,6 +110,13 @@ ActiveAdmin.register Product do
       row :deleted_at
     end
 
+    if product.variants.active.none?
+      div class: "flash flash_warning", style: "margin-bottom:12px;" do
+        strong "Incomplete product: not visible to customers. "
+        span "This product has no active variant. Add at least one variant with a price and stock quantity before it can appear on the storefront."
+      end
+    end
+
     panel "Variants & Inventory" do
       table_for product.variants.active do
         column("SKU") { |v| link_to v.sku, admin_variant_path(v) }
@@ -145,7 +155,7 @@ ActiveAdmin.register Product do
   collection_action :import, method: :get do
     render inline: <<-ERB
       <h3>Import Products</h3>
-      <p>Columns: name, slug, sku, subcategory_slug, material, pieces_count, brand, is_featured, is_new, tax_rate, hsn_code</p>
+      <p>Columns: name, slug, sku, subcategory_slug, material, pieces_count, brand, is_featured, is_new, tax_rate, hsn_code. Optional: description, tax_category, tax_inclusive, active</p>
       <%= form_with url: do_import_admin_products_path, multipart: true, method: :post do |f| %>
         <%= f.file_field :file, required: true %>
         <%= f.submit 'Upload' %>

@@ -61,7 +61,16 @@ class RefundService
           gateway_response: cf_resp,
           processed_at: cf_status == "SUCCESS" ? Time.current : nil
         )
-      rescue CashfreeService::Error, HTTParty::Error, Net::OpenTimeout, Net::ReadTimeout => e
+      rescue Net::OpenTimeout, Net::ReadTimeout, HTTParty::Error, SocketError, Errno::ECONNRESET => e
+        # We do not know whether Cashfree received the request, so the refund stays "pending" (still counted
+        # against the balance, so it cannot be refunded twice) until the status check settles it.
+        refund.update!(gateway_response: { error: e.message, unconfirmed: true })
+        RefundStatusCheckJob.set(wait: 2.minutes).perform_later(refund.id)
+        AlertService.notify(title: "Refund #{refund.refund_number} could not be confirmed (#{order.order_number})",
+                            message: "#{e.message}. It will be checked with Cashfree automatically.", severity: "warning",
+                            context: { refund_number: refund.refund_number })
+        raise RefundError, "The payment gateway did not respond. The refund is being checked automatically; please do not retry."
+      rescue CashfreeService::Error => e
         refund.update!(status: "failed", gateway_response: { error: e.message })
         AlertService.notify(title: "Refund failed for #{order.order_number}", message: e.message, severity: "critical",
                             context: { refund_number: refund.refund_number })

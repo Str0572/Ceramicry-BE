@@ -374,6 +374,19 @@ ActiveAdmin.register Order do
     redirect_to resource_path, notice: "Order marked as shipped."
   end
 
+  action_item :verify_delivery_otp, only: :show, if: -> { resource.delivery_otp.present? && !resource.delivery_otp_verified? && resource.status.in?(%w[out_for_delivery delivery_failed ndr_pending]) } do
+    link_to "Verify Delivery OTP", "#", onclick: "var c = prompt('Enter the OTP the customer gave the courier'); if (c) { var f = document.createElement('form'); f.method='post'; f.action='#{verify_delivery_otp_admin_order_path(resource)}'; var i = document.createElement('input'); i.name='code'; i.value=c; f.appendChild(i); var t = document.createElement('input'); t.name='authenticity_token'; t.value=document.querySelector('meta[name=csrf-token]').content; f.appendChild(t); document.body.appendChild(f); f.submit(); } return false;"
+  end
+
+  member_action :verify_delivery_otp, method: :post do
+    if resource.verify_delivery_otp!(params[:code])
+      resource.update_status!("delivered", notes: "Delivery confirmed with customer OTP", created_by: current_admin_user)
+      redirect_to resource_path, notice: "OTP verified. Order marked as delivered."
+    else
+      redirect_to resource_path, alert: "Incorrect or locked OTP (#{Order::MAX_DELIVERY_OTP_ATTEMPTS} attempts allowed)."
+    end
+  end
+
   member_action :mark_delivered, method: :post do
     resource.update_status!("delivered", notes: "Marked delivered by seller", created_by: current_admin_user)
     redirect_to resource_path, notice: "Order marked as delivered."

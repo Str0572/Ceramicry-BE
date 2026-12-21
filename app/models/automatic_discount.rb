@@ -7,6 +7,22 @@ class AutomaticDiscount < ApplicationRecord
   validates :scope_type, inclusion: { in: SCOPE_TYPES }
   validates :discount_value, :min_order_amount, numericality: { greater_than_or_equal_to: 0 }
 
+  attr_writer :target_product_ids, :target_category_ids
+
+  after_commit :refresh_storefront_prices
+
+  before_validation :assign_targets_from_scope
+  validate :targets_present_for_scope
+
+  # Admin form helpers: two pickers, the one matching the scope is stored in target_ids.
+  def target_product_ids
+    scope_type == "product" ? Array(target_ids) : []
+  end
+
+  def target_category_ids
+    scope_type == "category" ? Array(target_ids) : []
+  end
+
   scope :currently_active, -> {
     now = Time.current
     where(active: true)
@@ -64,5 +80,27 @@ class AutomaticDiscount < ApplicationRecord
     end
 
     [ raw, eligible_subtotal ].min.round(2)
+  end
+
+  private
+
+  def refresh_storefront_prices
+    SalePricing.clear_cache
+    Rails.cache.write("catalog/version", Time.current.to_f)
+  end
+
+  def assign_targets_from_scope
+    chosen = case scope_type
+    when "product" then @target_product_ids.nil? ? target_ids : @target_product_ids
+    when "category" then @target_category_ids.nil? ? target_ids : @target_category_ids
+    else []
+    end
+    self.target_ids = Array(chosen).map(&:to_s).reject(&:blank?).map(&:to_i).select(&:positive?).uniq
+  end
+
+  def targets_present_for_scope
+    return unless %w[product category].include?(scope_type)
+
+    errors.add(:base, "Pick at least one #{scope_type} for this discount") if target_ids.blank?
   end
 end

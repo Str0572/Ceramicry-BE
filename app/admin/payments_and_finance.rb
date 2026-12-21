@@ -190,7 +190,7 @@ ActiveAdmin.register_page "Financial Reports" do
   menu parent: "Payments & Finance", priority: 6
 
   page_action :export_gst_csv, method: :get do
-    csv_data = CSV.generate(headers: true) do |csv|
+    csv_data = ReportCsv.generate do |csv|
       csv << [ "Invoice #", "Order #", "Date", "Place of Supply", "GST Type", "Subtotal", "CGST", "SGST", "IGST", "Total Tax", "Grand Total", "Payment Status" ]
       Order.where.not(invoice_number: nil).order(invoice_issued_at: :desc).find_each do |o|
         csv << [ o.invoice_number, o.order_number, o.invoice_issued_at&.to_date, o.place_of_supply, o.gst_type, o.subtotal, o.cgst_amount, o.sgst_amount, o.igst_amount, o.tax_amount, o.total_amount, o.payment_status ]

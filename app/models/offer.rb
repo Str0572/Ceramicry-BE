@@ -5,6 +5,16 @@ class Offer < ApplicationRecord
   has_many :marketing_campaigns, dependent: :nullify
 
   before_validation -> { self.code = code.to_s.strip.upcase if code.present? }
+  before_validation :clean_scope_ids
+
+  # Admin form helper: account ids typed as "12, 15, 20".
+  def eligible_account_ids_csv
+    Array(eligible_account_ids).join(", ")
+  end
+
+  def eligible_account_ids_csv=(value)
+    self.eligible_account_ids = value.to_s.split(/[\s,]+/).map(&:to_i).select(&:positive?).uniq
+  end
 
   validates :code, presence: true, uniqueness: { case_sensitive: false }
   validates :discount, presence: true, numericality: { greater_than_or_equal_to: 0 }
@@ -29,7 +39,7 @@ class Offer < ApplicationRecord
     return false if not_started? || expired?
     return false if usage_exceeded?
     return false if account && customer_limit_exceeded?(account)
-    return false if first_order_only? && account && account.orders.where.not(status: "cancelled").exists?
+    return false if first_order_only? && account && account.orders.where.not(status: %w[cancelled payment_failed]).exists?
     return false if eligible_account_ids.present? && account && !eligible_account_ids.map(&:to_i).include?(account.id)
 
     applicable_subtotal = applicable_subtotal_for(subtotal, cart_items)
@@ -109,7 +119,7 @@ class Offer < ApplicationRecord
     return "Coupon is not active" unless active?
     return "Offer usage limit reached" if usage_exceeded?
     return "You have reached the usage limit for this coupon" if account && customer_limit_exceeded?(account)
-    return "This coupon is valid for first orders only" if first_order_only? && account && account.orders.where.not(status: "cancelled").exists?
+    return "This coupon is valid for first orders only" if first_order_only? && account && account.orders.where.not(status: %w[cancelled payment_failed]).exists?
     return "This coupon is not available for your account" if eligible_account_ids.present? && !(account && eligible_account_ids.map(&:to_i).include?(account.id))
     return "Minimum order of \u20B9#{min_order.to_d.round(0)} required" if subtotal.to_d < min_order.to_d
     return "This coupon is not applicable to items in your cart" unless valid_for?(account, subtotal, cart_items: cart_items)
@@ -118,6 +128,13 @@ class Offer < ApplicationRecord
   end
 
   private
+
+  # Multi-selects submit a blank entry; "[\"\"]" is not empty, so it would silently match nothing.
+  def clean_scope_ids
+    %i[applicable_product_ids applicable_category_ids eligible_account_ids].each do |attr|
+      self[attr] = Array(self[attr]).map(&:to_s).reject(&:blank?).map(&:to_i).select(&:positive?).uniq
+    end
+  end
 
   def enqueue_offer_broadcast
     OfferBroadcastJob.perform_later(id)

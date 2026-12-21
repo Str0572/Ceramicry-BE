@@ -7,7 +7,7 @@ ActiveAdmin.register BusinessSetting do
                 :support_email, :support_phone, :grievance_officer_name, :grievance_officer_email,
                 :grievance_officer_phone, :invoice_prefix, :credit_note_prefix,
                 :free_shipping_threshold, :default_shipping_fee, :default_processing_days,
-                :dispatch_cutoff_hour, :abandoned_cart_hours, :ga4_measurement_id, :meta_pixel_id,
+                :dispatch_cutoff_hour, :abandoned_cart_hours, :ga4_measurement_id, :gtm_container_id, :meta_pixel_id,
                 :google_ads_id, :email_enabled, :push_enabled
 
   index do
@@ -50,7 +50,8 @@ ActiveAdmin.register BusinessSetting do
       f.input :abandoned_cart_hours
     end
     f.inputs "Marketing & notifications" do
-      f.input :ga4_measurement_id
+      f.input :ga4_measurement_id, hint: "Format G-XXXXXXXXXX. Leave empty if Google Tag Manager already sends your Analytics data."
+      f.input :gtm_container_id, label: "Google Tag Manager container ID", hint: "Format GTM-XXXXXXX. When set, the shop sends its shopping events to Tag Manager instead of loading Google Analytics separately."
       f.input :meta_pixel_id
       f.input :google_ads_id
       f.input :email_enabled

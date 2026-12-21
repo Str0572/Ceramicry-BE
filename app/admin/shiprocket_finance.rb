@@ -8,7 +8,7 @@ ActiveAdmin.register_page "Shipping Reconciliation" do
     to_date = params[:to].present? ? Date.parse(params[:to]).end_of_day : Time.current.end_of_day
     shipments = ShiprocketShipment.includes(order: :cod_collection).where(created_at: from_date..to_date).order(created_at: :desc)
 
-    csv_data = CSV.generate(headers: true) do |csv|
+    csv_data = ReportCsv.generate do |csv|
       csv << [
         "Order Number", "Date", "AWB", "Courier", "Payment Method", "Shipment Status",
         "Customer Shipping Charged", "Estimated Shiprocket Cost", "Actual Shiprocket Cost",

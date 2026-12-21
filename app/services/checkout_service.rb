@@ -248,6 +248,13 @@ class CheckoutService
     return unless @order
 
     NotificationMailer.order_created(@account, @order).deliver_later if @account.email.present?
+    if @order.respond_to?(:cash_on_delivery?) ? @order.cash_on_delivery? : @order.payment_method.to_s.in?(%w[cod cash_on_delivery])
+      AlertService.notify(
+        title: "New COD order ##{@order.order_number}",
+        message: "#{@account.full_name.presence || 'A customer'} placed a cash-on-delivery order of ₹#{@order.total_amount}. It is ready to pack.",
+        severity: "info", context: { order_number: @order.order_number }
+      )
+    end
     NotificationService.notify(
       account: @account,
       event_type: "order_placed",

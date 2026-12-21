@@ -14,15 +14,15 @@ module Importers
 
       raise "product_sku, sku, price, stock_quantity required" if [ product_sku, sku, price, stock_quantity ].any?(&:blank?)
 
-      product = Product.find_by!(sku: product_sku)
+      product = Product.find_by(sku: product_sku) || raise("No product with SKU \"#{product_sku}\". Import the product first.")
       variant = Variant.find_or_initialize_by(sku: sku)
       variant.product = product
       variant.size = size
       variant.color = color
-      variant.price = price.to_f
-      variant.original_price = original_price.present? ? original_price.to_f : nil
-      variant.discount_percentage = discount_percentage.present? ? discount_percentage.to_i : 0
-      variant.stock_quantity = stock_quantity.to_i
+      variant.price = amount(price, "price")
+      variant.original_price = original_price.present? ? amount(original_price, "original_price") : nil
+      variant.discount_percentage = discount_percentage.present? ? whole_number(discount_percentage, "discount_percentage") : 0
+      variant.stock_quantity = whole_number(stock_quantity, "stock_quantity")
       if variant.new_record?
         variant.save!
         @results[:created] += 1

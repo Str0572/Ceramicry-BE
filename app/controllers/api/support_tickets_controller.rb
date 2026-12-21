@@ -38,9 +38,11 @@ module Api
     end
 
     def reply
-      if @ticket.status == "closed"
-        return render_error("Closed tickets cannot receive replies. Please open a new ticket.", code: "ticket_closed")
-      end
+      # A closed ticket is final: the customer's message starts a new ticket instead.
+      return reply_as_new_ticket if @ticket.status == "closed"
+
+      # A reply on a resolved ticket means the problem is not solved, so it reopens.
+      @ticket.reopen!(actor: current_user) if @ticket.status == "resolved"
 
       msg = @ticket.messages.new(sender: current_user, body: params[:body], internal_note: false)
       return render_record_errors(msg) unless msg.save
@@ -64,6 +66,24 @@ module Api
     end
 
     private
+
+    def reply_as_new_ticket
+      body = params[:body].to_s.strip
+      ticket = current_user.support_tickets.new(
+        order: @ticket.order,
+        category: @ticket.category,
+        subject: "Follow-up: #{@ticket.subject}".truncate(180),
+        description: "#{body}\n\n(Follow-up to closed ticket #{@ticket.ticket_number})",
+        priority: @ticket.priority
+      )
+      return render_record_errors(ticket) unless ticket.save
+
+      AuditLog.record!(action: "ticket_created", resource: ticket, actor: current_user,
+                       after_data: { ticket_number: ticket.ticket_number, follow_up_of: @ticket.ticket_number })
+      render_success(SupportTicketSerializer.new(ticket),
+                     message: "Ticket #{@ticket.ticket_number} was closed, so a new ticket #{ticket.ticket_number} has been created.",
+                     status: :created)
+    end
 
     def set_ticket
       @ticket = current_user.support_tickets.includes(:order, :messages, attachments_attachments: :blob)

@@ -61,9 +61,34 @@ module Importers
       sheet = xlsx.sheet(0)
       headers = sheet.row(1).map { |h| h.to_s.strip.downcase }
       (2..sheet.last_row).map do |i|
-        row = sheet.row(i)
+        row = sheet.row(i).map { |cell| plain_cell(cell) }
         headers.zip(row).to_h.transform_keys { |k| k.to_s.strip.downcase }
       end
+    end
+
+    # Excel stores every number as a decimal, so SKU 10045 would arrive as "10045.0" and never match.
+    def plain_cell(cell)
+      return cell.to_i.to_s if cell.is_a?(Float) && cell.finite? && cell == cell.to_i
+      return cell.strip if cell.is_a?(String)
+
+      cell
+    end
+
+    def whole_number(value, field)
+      text = value.to_s.strip
+      Integer(text, 10)
+    rescue ArgumentError, TypeError
+      raise "#{field} must be a whole number (got \"#{text}\")"
+    end
+
+    def amount(value, field)
+      text = value.to_s.strip.delete(",")
+      number = Float(text)
+      raise "#{field} cannot be negative" if number.negative?
+
+      number
+    rescue ArgumentError, TypeError
+      raise "#{field} must be a number (got \"#{value}\")"
     end
 
     def xlsx?(uploaded_file)

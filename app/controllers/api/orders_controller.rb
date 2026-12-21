@@ -60,7 +60,7 @@ module Api
                      message: "Order placed successfully", status: service.replayed? ? :ok : :created)
     rescue CashfreeService::Error => e
       order&.update_status!("cancelled", notes: "Payment gateway session failed: #{e.message}", created_by: current_user) if order&.can_be_cancelled?
-      render_error(e.message, code: "payment_gateway_error")
+      render_error(customer_gateway_message(e), code: "payment_gateway_error")
     end
 
     def order_review
@@ -78,6 +78,11 @@ module Api
         return render_error("This order is not eligible for payment retry", code: "retry_not_allowed")
       end
 
+      unless @order.reclaim_offer_usage!
+        return render_error("The coupon on this order has already been used, so this payment cannot be retried. Please place a new order.",
+                            code: "coupon_already_used")
+      end
+
       ensure_reservation!(@order)
       @order.update!(payment_status: "pending") if @order.failed?
       @order.update_status!("pending_payment", notes: "Customer retried payment", created_by: current_user) if @order.status == "payment_failed"
@@ -85,7 +90,7 @@ module Api
     rescue InventoryReservationService::InsufficientStockError => e
       render_error(e.message, code: "insufficient_stock")
     rescue CashfreeService::Error => e
-      render_error(e.message, code: "payment_gateway_error")
+      render_error(customer_gateway_message(e), code: "payment_gateway_error")
     end
 
     def reorder
@@ -213,6 +218,15 @@ module Api
     end
 
     private
+
+    # The payment gateway's own wording can contain account or configuration details, so customers only
+    # see messages that help them fix their own input; everything else is logged and shown as a generic line.
+    def customer_gateway_message(error)
+      Rails.logger.error("[Payment gateway] #{error.message}")
+      return error.message if error.message.to_s.start_with?("A valid 10-digit phone number")
+
+      "We could not start the payment right now. Please try again in a moment."
+    end
 
     def idempotency_key
       (request.headers["Idempotency-Key"].presence || params[:idempotency_key].presence)&.to_s&.first(100)

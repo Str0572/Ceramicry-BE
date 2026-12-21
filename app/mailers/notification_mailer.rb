@@ -83,6 +83,13 @@ class NotificationMailer < ApplicationMailer
     mail(to: email, subject: title)
   end
 
+  # Goes to the owner's inbox; replying to the mail answers the customer directly.
+  def contact_message_received(contact)
+    @contact = contact
+    inbox = ENV["SUPPORT_INBOX_EMAIL"].presence || BusinessSetting.current.support_email
+    mail(to: inbox, reply_to: contact.email, subject: "New enquiry: #{contact.subject} (#{contact.inquiry_type})")
+  end
+
   private
 
   def frontend_url

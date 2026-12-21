@@ -101,21 +101,29 @@ class Product < ApplicationRecord
   def self.search_by_query(raw_query)
     q = raw_query.to_s.strip.first(100)
     return all if q.blank?
+    return none if q.downcase.scan(/[\p{L}\p{N}]+/).empty?
 
+    # The shopper's own words, plus equivalent shop words ("plate" also finds "thali" and "dish").
+    relation = unscoped.where(search_clause(q))
+    SearchSynonyms.alternates(q).each do |alt|
+      relation = relation.or(unscoped.where(search_clause(alt)))
+    end
+    where(id: relation.select(:id))
+  end
+
+  def self.search_clause(q)
     terms = q.downcase.scan(/[\p{L}\p{N}]+/)
-    return none if terms.empty?
-
     prefix_query = terms.map { |t| "#{t}:*" }.join(" & ")
     like = "%#{sanitize_sql_like(q.downcase)}%"
-    matching_subcategories = Subcategory.joins(:category)
-                                        .where("subcategories.name ILIKE :like OR categories.name ILIKE :like OR similarity(subcategories.name, :q) > 0.4 OR similarity(categories.name, :q) > 0.4", like: like, q: q)
-                                        .select(:id)
+    subs = Subcategory.joins(:category)
+                      .where("subcategories.name ILIKE :like OR categories.name ILIKE :like OR similarity(subcategories.name, :q) > 0.4 OR similarity(categories.name, :q) > 0.4", like: like, q: q)
+                      .select(:id)
 
-    where(
-      "products.search_vector @@ to_tsquery('simple', :prefix) OR products.search_vector @@ websearch_to_tsquery('english', :q) " \
-      "OR products.name % :q OR products.subcategory_id IN (:subs)",
-      prefix: prefix_query, q: q, subs: matching_subcategories
-    )
+    sanitize_sql_array([
+      "products.search_vector @@ to_tsquery('simple', ?) OR products.search_vector @@ websearch_to_tsquery('english', ?) " \
+      "OR products.name % ? OR products.subcategory_id IN (#{subs.to_sql})",
+      prefix_query, q, q
+    ])
   end
 
   def self.search_rank_sql(raw_query)

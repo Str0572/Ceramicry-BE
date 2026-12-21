@@ -101,6 +101,17 @@ ActiveAdmin.register ReturnRequest do
     link_to "Mark Package Received", mark_received_admin_return_request_path(resource), method: :post
   end
 
+  action_item :book_pickup, only: :show, if: -> { resource.status == "approved" && resource.return_awb_code.blank? } do
+    link_to "Book Return Pickup", book_pickup_admin_return_request_path(resource), method: :post
+  end
+
+  member_action :book_pickup, method: :post do
+    ReturnPickupService.book!(return_request: resource, admin: current_admin_user)
+    redirect_to resource_path, notice: "Return pickup booked (AWB #{resource.reload.return_awb_code})."
+  rescue ReturnPickupService::PickupError => e
+    redirect_to resource_path, alert: "Pickup booking failed: #{e.message}"
+  end
+
   member_action :approve, method: :post do
     ReturnProcessingService.approve!(return_request: resource, admin: current_admin_user)
     redirect_to resource_path, notice: "Return approved."

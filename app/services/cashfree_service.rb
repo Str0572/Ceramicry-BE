@@ -90,6 +90,17 @@ class CashfreeService
     data
   end
 
+  # Used to settle a refund whose creation request timed out: did Cashfree get it or not?
+  def get_refund(order_number:, refund_id:)
+    response = self.class.get("/orders/#{order_number}/refunds/#{refund_id}", headers: default_headers, timeout: 20)
+    return { "refund_status" => "NOT_FOUND" } if response.code == 404
+
+    data = response.parsed_response
+    raise Error, "Cashfree refund lookup failed (HTTP #{response.code})" unless response.success? && data.is_a?(Hash)
+
+    data
+  end
+
   def verify_signature(signature:, payload:, timestamp: nil)
     return false if signature.blank? || payload.blank?
 

@@ -8,7 +8,7 @@ class OrderSerializer < ActiveModel::Serializer
              :reservation_expires_at, :ndr_status, :ndr_reason, :ndr_attempts, :rto_status, :rto_initiated_at,
              :rto_delivered_at, :can_be_cancelled, :can_be_returned, :can_retry_payment, :proof_of_delivery_url,
              :shiprocket, :tracking_events, :shipments, :activities, :refunds, :credit_notes, :return_requests,
-             :created_at, :updated_at
+             :delivery_otp, :delivery_otp_verified, :created_at, :updated_at
 
   belongs_to :shipping_address, serializer: AddressSerializer
   belongs_to :billing_address, serializer: AddressSerializer
@@ -21,6 +21,14 @@ class OrderSerializer < ActiveModel::Serializer
 
   def invoice_available
     object.invoice_available?
+  end
+
+  def delivery_otp
+    object.delivery_otp_for_customer
+  end
+
+  def delivery_otp_verified
+    object.delivery_otp_verified?
   end
 
   def status_display
@@ -88,7 +96,7 @@ class OrderSerializer < ActiveModel::Serializer
 
   def activities
     object.order_activities.customer_visible.recent.limit(30).map do |a|
-      { id: a.id, activity_type: a.activity_type, description: a.description, actor: a.actor_name, created_at: a.created_at }
+      { id: a.id, activity_type: a.activity_type, description: a.description, actor: customer_actor_label(a), created_at: a.created_at }
     end
   end
 
@@ -108,7 +116,15 @@ class OrderSerializer < ActiveModel::Serializer
   def return_requests
     object.return_requests.sort_by(&:created_at).reverse.map do |rr|
       { id: rr.id, return_number: rr.return_number, status: rr.status, reason: rr.reason,
-        refund_amount: rr.refund_amount.to_f, created_at: rr.created_at }
+        refund_amount: rr.refund_amount.to_f, created_at: rr.created_at,
+        pickup_courier: rr.return_courier_name, pickup_awb: rr.return_awb_code,
+        pickup_booked_at: rr.return_pickup_booked_at }
     end
+  end
+
+  # Customers never see staff names or email addresses.
+  def customer_actor_label(activity)
+    return "System" unless activity.actor
+    activity.actor.is_a?(AdminUser) ? "Ceramicry Support" : "You"
   end
 end
