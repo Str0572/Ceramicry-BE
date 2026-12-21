@@ -18,7 +18,7 @@ class AlertService
   end
 
   def self.deliver!(title, message, severity, context)
-    subject = "[Ceramicry #{severity.upcase}] #{title}"
+    subject = "Store Alert (#{severity.humanize}) - #{title}"
     body = [ message, context.presence && "Details: #{context.to_json}" ].compact.join("\n\n")
 
     recipient = ENV["ALERT_EMAIL"].presence || BusinessSetting.current.support_email

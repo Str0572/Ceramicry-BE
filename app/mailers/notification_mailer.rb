@@ -5,28 +5,28 @@ class NotificationMailer < ApplicationMailer
     @account = params[:account]
     @otp = params[:otp] || @account.otp_pin
 
-    mail(to: @account.email, subject: "Your Ceramicry password reset OTP")
+    mail(to: @account.email, subject: "Password Reset OTP - Ceramicry")
   end
 
   def email_verification_otp
     @account = params[:account]
     @otp = params[:otp]
 
-    mail(to: @account.email, subject: "Verify your Ceramicry email address")
+    mail(to: @account.email, subject: "Verify Your Email Address - Ceramicry")
   end
 
   def newsletter_confirmation(subscribe)
     @subscribe = subscribe
     @confirm_url = "#{frontend_url}/newsletter/confirm?token=#{subscribe.confirmation_token}"
     @unsubscribe_url = "#{frontend_url}/newsletter/unsubscribe?token=#{subscribe.unsubscribe_token}"
-    mail(to: subscribe.email, subject: "Confirm your Ceramicry newsletter subscription")
+    mail(to: subscribe.email, subject: "Confirm Your Newsletter Subscription - Ceramicry")
   end
 
   def order_created(user, order)
     @user = user
     @order = order
     @frontend_url = frontend_url
-    mail(to: @user.email, subject: "Your Order ##{@order.order_number} has been placed!")
+    mail(to: @user.email, subject: "Order Confirmation - ##{@order.order_number}")
   end
 
   def payment_confirmed(user, order, payment_ref = nil)
@@ -34,7 +34,7 @@ class NotificationMailer < ApplicationMailer
     @order = order
     @payment_ref = payment_ref
     @frontend_url = frontend_url
-    mail(to: @user.email, subject: "Payment Confirmed for Order ##{@order.order_number}")
+    mail(to: @user.email, subject: "Payment Received - Order ##{@order.order_number}")
   end
 
   def order_status_updated(user, order, status)
@@ -56,23 +56,32 @@ class NotificationMailer < ApplicationMailer
       end
     end
 
-    mail(to: @user.email, subject: "Order ##{@order.order_number} is now #{status.humanize}")
+    mail(to: @user.email, subject: "Order Update - ##{@order.order_number}: #{status.humanize}")
   end
 
   def account_created(user)
     @user = user
-    mail(to: @user.email, subject: "Welcome to Ceramicry! Your account is created")
+    mail(to: @user.email, subject: "Welcome to Ceramicry - Your Account Is Ready")
   end
 
   def password_updated(user)
     @user = user
-    mail(to: @user.email, subject: "Your Ceramicry password has been updated")
+    mail(to: @user.email, subject: "Security Notice - Your Password Was Changed")
   end
 
   def new_offer_created(user, offer)
     @user = user
     @offer = offer
-    mail(to: @user.email, subject: "New Offer: #{@offer.code}")
+    mail(to: @user.email, subject: "Exclusive Offer - Use Code #{@offer.code}")
+  end
+
+  # One-time passwords (COD order, delivery handover): the OTP is shown in a highlighted box.
+  def otp_notification(email, subject, intro, otp, valid_for: nil, footnote: nil)
+    @intro = intro
+    @otp = otp
+    @valid_for = valid_for
+    @footnote = footnote
+    mail(to: email, subject: subject)
   end
 
   def generic_notification(email, title, message, action_url = nil)
@@ -87,7 +96,7 @@ class NotificationMailer < ApplicationMailer
   def contact_message_received(contact)
     @contact = contact
     inbox = ENV["SUPPORT_INBOX_EMAIL"].presence || BusinessSetting.current.support_email
-    mail(to: inbox, reply_to: contact.email, subject: "New enquiry: #{contact.subject} (#{contact.inquiry_type})")
+    mail(to: inbox, reply_to: contact.email, subject: "New Website Enquiry - #{contact.subject} (#{contact.inquiry_type.to_s.humanize})")
   end
 
   private

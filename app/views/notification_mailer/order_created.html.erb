@@ -1,16 +1,11 @@
-<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #FAF6F0; color: #4E3122; border-radius: 10px;">
-  <h2 style="margin-bottom: 10px; color: #4E3122;">Thank you for your order, <%= @user.full_name.presence || @user.email %>!</h2>
-  <p style="line-height: 1.6;">Your order <strong>#<%= @order.order_number %></strong> has been received.</p>
-  <ul style="line-height: 1.8; background: #ffffff; padding: 14px 20px 14px 32px; border-radius: 8px; border: 1px solid #E3C79B;">
-    <li>Total: <strong>₹<%= @order.total_amount %></strong></li>
-    <li>Payment: <%= @order.payment_method.to_s.upcase %> (<%= @order.payment_status.to_s.humanize %>)</li>
-    <li>Status: <%= @order.status.humanize %></li>
-    <li>Placed on: <%= @order.created_at.in_time_zone('Asia/Kolkata').strftime('%d %b %Y, %I:%M %p') %></li>
-  </ul>
-  <p style="margin-top: 18px;">
-    <a href="<%= "#{@frontend_url}/orders/#{@order.order_number}" %>" style="display: inline-block; padding: 10px 20px; background: #A9512A; color: #FAF6F0; text-decoration: none; border-radius: 999px; font-weight: bold;">
-      View Order Details
-    </a>
-  </p>
-  <p style="margin-top: 24px; font-size: 13px; color: #6B4D3B;">Warm regards,<br>Team Ceramicry</p>
-</div>
+<p style="margin:0 0 16px;">Dear <%= @user.full_name.presence || @user.email %>,</p>
+<p style="margin:0 0 16px;">Thank you for your order. We have received order <strong>#<%= @order.order_number %></strong>.</p>
+<table role="presentation" style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">
+    <tr><td style="padding:8px 12px;border:1px solid #e5e7eb;background-color:#fafafa;width:40%;color:#6b7280;">Order number</td><td style="padding:8px 12px;border:1px solid #e5e7eb;">#<%= @order.order_number %></td></tr>
+    <tr><td style="padding:8px 12px;border:1px solid #e5e7eb;background-color:#fafafa;width:40%;color:#6b7280;">Order date</td><td style="padding:8px 12px;border:1px solid #e5e7eb;"><%= @order.created_at.in_time_zone('Asia/Kolkata').strftime('%d %b %Y, %I:%M %p') %></td></tr>
+    <tr><td style="padding:8px 12px;border:1px solid #e5e7eb;background-color:#fafafa;width:40%;color:#6b7280;">Payment method</td><td style="padding:8px 12px;border:1px solid #e5e7eb;"><%= @order.cash_on_delivery? ? 'Cash on Delivery' : 'Online payment' %></td></tr>
+    <tr><td style="padding:8px 12px;border:1px solid #e5e7eb;background-color:#fafafa;width:40%;color:#6b7280;">Payment status</td><td style="padding:8px 12px;border:1px solid #e5e7eb;"><%= @order.payment_status.to_s.humanize %></td></tr>
+    <tr><td style="padding:8px 12px;border:1px solid #e5e7eb;background-color:#fafafa;width:40%;color:#6b7280;">Order total</td><td style="padding:8px 12px;border:1px solid #e5e7eb;"><strong>&#8377;<%= number_with_precision(@order.total_amount, precision: 2) %></strong></td></tr>
+</table>
+<p style="margin:24px 0;"><a href="<%= "#{@frontend_url}/orders/#{@order.order_number}" %>" style="display:inline-block;padding:12px 24px;background-color:#A9512A;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;font-size:14px;">View Order</a></p>
+<p style="margin:0 0 16px;">We will notify you by email as your order progresses.</p>

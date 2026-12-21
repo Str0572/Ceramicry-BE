@@ -1,5 +1,4 @@
-<h2 style="color: #3b82f6;">Welcome to Ceramicry!</h2>
-<p>Hello <%= @user.full_name || @user.email %>,</p>
-<p>Your account has been successfully created. We’re excited to have you onboard!</p>
-<p>You can shop, track orders and discover new offers anytime.</p>
-<p style="margin-top:24px;">Warm regards,<br>Team Ceramicry</p>
+<p style="margin:0 0 16px;">Dear <%= @user.full_name.presence || @user.email %>,</p>
+<p style="margin:0 0 16px;">Welcome to <%= @brand_name %>. Your account has been created successfully.</p>
+<p style="margin:0 0 16px;">You can now browse our collections, place orders, track deliveries and manage returns from your account.</p>
+<p style="margin:24px 0;"><a href="<%= @site_url %>" style="display:inline-block;padding:12px 24px;background-color:#A9512A;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;font-size:14px;">Start Shopping</a></p>

@@ -65,7 +65,11 @@ module Api
       return unless image
 
       # Google requires the price the customer pays, i.e. including GST.
-      price = product.tax_inclusive? ? variant.price.to_d : (variant.price.to_d * (1 + product.tax_rate.to_d / 100)).round(2)
+      with_gst = ->(amount) { product.tax_inclusive? ? amount.to_d : (amount.to_d * (1 + product.tax_rate.to_d / 100)).round(2) }
+      sale = SalePricing.for(variant)
+      price = with_gst.call(sale ? sale.original_price : variant.price)
+      sale_price = sale ? with_gst.call(sale.price) : nil
+      extra_images = variant.product_images.to_a.drop(1).first(9)
       x.item do
         x["g"].id variant.sku
         x["g"].item_group_id product.sku
@@ -75,6 +79,11 @@ module Api
         x["g"].image_link ImageUrl.for(image, width: 1200)
         x["g"].availability variant.available_quantity.positive? ? "in_stock" : "out_of_stock"
         x["g"].price format("%.2f INR", price)
+        x["g"].sale_price format("%.2f INR", sale_price) if sale_price && sale_price < price
+        extra_images.each { |img| x["g"].additional_image_link ImageUrl.for(img, width: 1200) }
+        x["g"].mpn variant.sku
+        x["g"].google_product_category "Home & Garden > Kitchen & Dining > Tableware"
+        x["g"].material product.material if product.material.present?
         x["g"].brand product.brand.presence || settings.business_name
         x["g"].condition "new"
         x["g"].product_type [ product.subcategory&.category&.name, product.subcategory&.name ].compact.join(" > ")

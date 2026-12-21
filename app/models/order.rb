@@ -209,11 +209,12 @@ class Order < ApplicationRecord
     )
     # The code is a delivery confirmation, so it is always emailed whatever the marketing preferences are.
     if account&.email.present?
-      NotificationMailer.generic_notification(
+      NotificationMailer.otp_notification(
         account.email,
-        "Your delivery code for Order ##{order_number}",
-        "Your order is out for delivery. Your delivery code is #{code}. Share it with the delivery partner only when you have received your parcel.",
-        "/orders/#{order_number}"
+        "Delivery OTP - Order ##{order_number}",
+        "Your order ##{order_number} is out for delivery. Please share the OTP below with the delivery partner only after you have received your parcel.",
+        code,
+        footnote: "Do not share this OTP before the parcel is in your hands."
       ).deliver_later
     end
   rescue => e

@@ -109,6 +109,8 @@ Rails.application.routes.draw do
         collection do
           post :checkout
           post :order_review
+          post :send_cod_code
+          post :verify_cod_code
           get :status_options
         end
         member do

@@ -562,7 +562,7 @@ class ShiprocketFulfillmentService
       if settings.email_enabled? && (ENV["SMTP_API_KEY"].present? || ENV["SMTP_USERNAME"].present?) && settings.support_email.present?
         NotificationMailer.generic_notification(
           settings.support_email,
-          "[Ceramicry Shiprocket Alert] #{title}",
+          "Shipping Alert - #{title}",
           message
         ).deliver_later
       end

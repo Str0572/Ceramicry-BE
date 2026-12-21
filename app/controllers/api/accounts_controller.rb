@@ -69,8 +69,8 @@ module Api
       current_user.anonymize_and_deactivate!
       # The address is wiped by the line above, so the confirmation goes to the copy kept before it.
       NotificationMailer.generic_notification(
-        address, "Your Ceramicry account has been deleted",
-        "Your account and personal details have been removed as you asked. Tax invoices stay on record as the law requires. If this was not you, please contact our support right away."
+        address, "Account Deletion Confirmation - Ceramicry",
+        "As requested, your account has been closed and your personal details have been removed. Tax invoices remain on record as required by law. If you did not request this, please contact our support team immediately."
       ).deliver_later if address.present?
       render_success(nil, message: "Your account has been deactivated and personal details anonymized. Statutory tax invoices remain retained as required by law.")
     end

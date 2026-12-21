@@ -31,7 +31,7 @@ class AbandonedCartDetectionJob < ApplicationJob
       NotificationService.notify(
         account: cart.account,
         event_type: "abandoned_cart_reminder",
-        title: "You left handcrafted ceramics in your cart",
+        title: "Your cart is waiting for you",
         message: "Complete your order of ₹#{total.round(0)} before items sell out.",
         action_url: "/cart?recovery_token=#{event.recovery_token}",
         promotional: true,

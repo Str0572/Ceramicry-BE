@@ -19,8 +19,8 @@ class ContactMessage < ApplicationRecord
   def email_to_owner
     NotificationMailer.contact_message_received(self).deliver_later
     NotificationMailer.generic_notification(
-      email, "We received your message: #{subject}".truncate(120),
-      "Hello #{name}, thank you for contacting Ceramicry. We have received your message and will reply by email soon."
+      email, "We Have Received Your Enquiry - #{subject}".truncate(120),
+      "Dear #{name}, thank you for contacting us. We have received your enquiry regarding \"#{subject}\" and our team will respond to you by email shortly."
     ).deliver_later
   rescue StandardError => e
     Rails.logger.error("[ContactMessage] owner email failed for ##{id}: #{e.message}")

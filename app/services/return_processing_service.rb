@@ -1,10 +1,19 @@
 class ReturnProcessingService
   class ReturnError < StandardError; end
 
+  # Breakage claims need proof: a damaged or chipped item must come with photos.
+  DAMAGE_REASONS = { "Damaged item received" => "damaged", "Defective / chipped ceramic" => "defective" }.freeze
+  MAX_PHOTOS = 5
+
   def self.create_request!(order:, account:, reason:, items_params: [], comments: nil, images: [])
     raise ReturnError, "Order is not eligible for return (7-day return window or invalid status)" unless order.can_be_returned?
     raise ReturnError, "Please tell us why you are returning this order" if reason.to_s.strip.length < 3
     raise ReturnError, "A return request is already open for this order" if order.return_requests.where(status: %w[requested approved pickup_scheduled received]).exists?
+
+    photos = Array(images).reject(&:blank?)
+    raise ReturnError, "You can upload up to #{MAX_PHOTOS} photos." if photos.size > MAX_PHOTOS
+    damage_condition = DAMAGE_REASONS[reason.to_s.strip]
+    raise ReturnError, "Please upload at least one clear photo of the damaged item and its packaging." if damage_condition && photos.empty?
 
     request = ActiveRecord::Base.transaction do
       order.lock!
@@ -16,7 +25,7 @@ class ReturnProcessingService
         status: "requested",
         inspection_status: "pending"
       )
-      req.images.attach(images) if images.present?
+      req.images.attach(photos) if photos.present?
 
       selected = Array(items_params).reject { |e| e[:order_item_id].blank? }
       if selected.empty?
@@ -26,7 +35,7 @@ class ReturnProcessingService
           req.return_items.create!(
             order_item: oi,
             quantity: oi.returnable_quantity,
-            condition: "unopened",
+            condition: damage_condition || "unopened",
             refund_amount: refund_for(oi, oi.returnable_quantity)
           )
         end
@@ -36,7 +45,7 @@ class ReturnProcessingService
           qty = entry[:quantity].to_i
           raise ReturnError, "Invalid return quantity for #{oi.product_name}" if qty <= 0 || qty > oi.returnable_quantity
 
-          condition = entry[:condition].presence || "unopened"
+          condition = damage_condition || entry[:condition].presence || "unopened"
           raise ReturnError, "Invalid item condition" unless ReturnItem::CONDITIONS.include?(condition)
 
           req.return_items.create!(

@@ -1,0 +1,5 @@
+<p style="margin:0 0 16px;">Dear Customer,</p>
+<p style="margin:0 0 16px;"><%= @intro %></p>
+<p style="margin:20px 0;text-align:center;"><span style="display:inline-block;padding:12px 28px;border:1px solid #e5e7eb;background-color:#fafafa;font-size:28px;font-weight:bold;letter-spacing:8px;color:#111827;"><%= @otp %></span></p>
+<% if @valid_for.present? %><p style="margin:0 0 16px;">This OTP is valid for <%= @valid_for %>.</p><% end %>
+<% if @footnote.present? %><p style="margin:0 0 16px;"><%= @footnote %></p><% end %>

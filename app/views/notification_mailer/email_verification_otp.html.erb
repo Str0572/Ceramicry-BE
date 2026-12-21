@@ -1,6 +1,5 @@
-<p>Hi <%= @account.full_name %>,</p>
-<p>Use this code to verify your email address:</p>
-<h2><%= @otp %></h2>
-<p>The code is valid for 10 minutes.</p>
-<p>If you did not create a Ceramicry account, you can ignore this email.</p>
-<p style="margin-top:24px;">Best regards,<br>Team Ceramicry</p>
+<p style="margin:0 0 16px;">Dear <%= @account.full_name.presence || @account.email %>,</p>
+<p style="margin:0 0 16px;">Use the OTP below to verify your email address.</p>
+<p style="margin:20px 0;text-align:center;"><span style="display:inline-block;padding:12px 28px;border:1px solid #e5e7eb;background-color:#fafafa;font-size:28px;font-weight:bold;letter-spacing:8px;color:#111827;"><%= @otp %></span></p>
+<p style="margin:0 0 16px;">This OTP is valid for 10 minutes.</p>
+<p style="margin:0 0 16px;">If you did not create a <%= @brand_name %> account, you can safely ignore this email.</p>

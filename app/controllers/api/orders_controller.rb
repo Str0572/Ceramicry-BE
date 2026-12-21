@@ -41,6 +41,10 @@ module Api
       end
       return render_error("Shipping and billing addresses are required", code: "address_required") unless params[:shipping_address_id].present? && params[:billing_address_id].present?
 
+      if params[:payment_method] == "cash_on_delivery" && cod_code_required?
+        return render_error("Please verify your order with the OTP we emailed you.", code: "cod_verification_required", field: "cod_code")
+      end
+
       if params[:payment_method] == "online_payment" && (reusable = reusable_pending_order)
         return render_online_session(reusable, status: :ok)
       end
@@ -48,6 +52,8 @@ module Api
       service = CheckoutService.new(checkout_params.merge(account_id: current_user.id, idempotency_key: idempotency_key))
       order = service.call
       return render_error(service.errors.full_messages, code: service.error_code || "checkout_failed") unless order
+
+      CodVerificationService.consume!(current_user) if order.cash_on_delivery? && !service.replayed?
 
       if order.online_payment?
         cancel_superseded_unpaid_orders!(except: order) unless service.replayed?
@@ -61,6 +67,32 @@ module Api
     rescue CashfreeService::Error => e
       order&.update_status!("cancelled", notes: "Payment gateway session failed: #{e.message}", created_by: current_user) if order&.can_be_cancelled?
       render_error(customer_gateway_message(e), code: "payment_gateway_error")
+    end
+
+    # Step 1 of a cash-on-delivery order: email a confirmation code.
+    def send_cod_code
+      return render_error("Please add an email address to your account first.", code: "email_required") if current_user.email.blank?
+
+      case CodVerificationService.send_code!(current_user)
+      when :too_soon
+        render_error("An OTP was sent a moment ago. Please wait a minute before requesting another.", code: "cod_code_too_soon", status: :too_many_requests)
+      else
+        render_success({ sent_to: mask_email(current_user.email), expires_in_minutes: 10 }, message: "We emailed you a verification OTP")
+      end
+    end
+
+    # Step 2: check the code. The order itself is placed by the normal checkout call afterwards.
+    def verify_cod_code
+      case CodVerificationService.verify!(current_user, params[:code])
+      when :verified
+        render_success({ verified: true }, message: "OTP verified")
+      when :locked
+        render_error("Too many incorrect attempts. Please request a new OTP.", code: "cod_code_locked", status: :too_many_requests)
+      when :expired
+        render_error("This OTP has expired. Please request a new one.", code: "cod_code_expired")
+      else
+        render_error("That OTP is not correct. Please check your email and try again.", code: "cod_code_invalid", field: "code")
+      end
     end
 
     def order_review
@@ -226,6 +258,18 @@ module Api
       return error.message if error.message.to_s.start_with?("A valid 10-digit phone number")
 
       "We could not start the payment right now. Please try again in a moment."
+    end
+
+    # A repeated request for an order that already exists must not ask for a new code.
+    def cod_code_required?
+      return false if idempotency_key.present? && current_user.orders.exists?(checkout_idempotency_key: idempotency_key)
+
+      !CodVerificationService.verified?(current_user)
+    end
+
+    def mask_email(email)
+      local, domain = email.to_s.split("@", 2)
+      "#{local.to_s.first(2)}***@#{domain}"
     end
 
     def idempotency_key
